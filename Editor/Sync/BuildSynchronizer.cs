@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Loreman.Items;
+using Loreman.Quests;
 
 namespace Loreman.Dialogues.Editor
 {
@@ -85,6 +86,15 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The build has no items: the project's items of an older build go.</summary>
         void RemoveItems();
+
+        /// <summary>The code of the quests of the build the project has now (empty when it has none).</summary>
+        string QuestsHash { get; }
+
+        /// <summary>Makes the quests of the project this: the catalog and their texts (by language). What the project had of its quests before is replaced.</summary>
+        void WriteQuests(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts);
+
+        /// <summary>The build has no quests: the project's quests of an older build go.</summary>
+        void RemoveQuests();
     }
 
     /// <summary>What a sync did.</summary>
@@ -107,6 +117,18 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The items of an older build were removed.</summary>
         public bool ItemsRemoved { get; internal set; }
 
+        /// <summary>How many quests the project has after the sync (0 when the build has none).</summary>
+        public int Quests { get; internal set; }
+
+        /// <summary>How many quest chains they are in.</summary>
+        public int QuestChains { get; internal set; }
+
+        /// <summary>The quests were written (they are new or changed).</summary>
+        public bool QuestsWritten { get; internal set; }
+
+        /// <summary>The quests of an older build were removed.</summary>
+        public bool QuestsRemoved { get; internal set; }
+
         /// <summary>The build is the one the project already has: nothing was written.</summary>
         public bool WasUpToDate { get; internal set; }
 
@@ -114,7 +136,8 @@ namespace Loreman.Dialogues.Editor
             WasUpToDate
                 ? "Loreman: up to date."
                 : $"Loreman: synced — dialogues: {Added} added, {Updated} updated, {Removed} removed, {Unchanged} unchanged"
-                  + (ItemsWritten ? $"; items: {Items} written" : ItemsRemoved ? "; items: removed" : Items > 0 ? $"; items: {Items} unchanged" : "") + ".";
+                  + (ItemsWritten ? $"; items: {Items} written" : ItemsRemoved ? "; items: removed" : Items > 0 ? $"; items: {Items} unchanged" : "")
+                  + (QuestsWritten ? $"; quests: {Quests} in {QuestChains} chain(s) written" : QuestsRemoved ? "; quests: removed" : QuestChains > 0 ? $"; quests: {Quests} unchanged" : "") + ".";
     }
 
     /// <summary>
@@ -132,17 +155,21 @@ namespace Loreman.Dialogues.Editor
 
             var plan = SyncPlan.Compute(manifest.dialogues, target.ExistingDialogues());
             var hasItems = manifest.items != null && manifest.items.IsPresent;
+            var hasQuests = manifest.quests != null && manifest.quests.IsPresent;
             var report = new SyncReport
             {
+                Quests = hasQuests ? manifest.quests.count : 0,
+                QuestChains = hasQuests ? manifest.quests.chains : 0,
                 Added = plan.ToAdd.Count,
                 Updated = plan.ToUpdate.Count,
                 Removed = plan.ToRemove.Count,
                 Unchanged = plan.Unchanged,
                 Items = hasItems ? manifest.items.count : 0,
             };
-            // up to date: the dialogues are as the build has them, and so are the items (their code is the same, or neither has any)
+            // up to date: the dialogues are as the build has them, and so are the items and the quests (their code is the same, or neither has any)
             var itemsAreUpToDate = hasItems ? target.ItemsHash == manifest.items.hash : string.IsNullOrEmpty(target.ItemsHash);
-            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate)
+            var questsAreUpToDate = hasQuests ? target.QuestsHash == manifest.quests.hash : string.IsNullOrEmpty(target.QuestsHash);
+            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate && questsAreUpToDate)
             {
                 report.WasUpToDate = true;
                 return report;
@@ -186,6 +213,20 @@ namespace Loreman.Dialogues.Editor
             report.ItemsWritten = writeItems;
             report.ItemsRemoved = removeItems;
 
+            // So are the quests.
+            var writeQuests = hasQuests && (force || target.QuestsHash != manifest.quests.hash);
+            var removeQuests = !hasQuests && !string.IsNullOrEmpty(target.QuestsHash);
+            byte[] questsCatalog = null;
+            Dictionary<string, IReadOnlyList<StringTableEntry>> questTexts = null;
+            if (writeQuests)
+            {
+                questsCatalog = file.Read(manifest.quests.catalog);
+                QuestsReader.Read(questsCatalog);
+                questTexts = ReadTexts(file, languages, LoreBuildFile.QuestTextsPath);
+            }
+            report.QuestsWritten = writeQuests;
+            report.QuestsRemoved = removeQuests;
+
             target.Begin();
             try
             {
@@ -195,6 +236,8 @@ namespace Loreman.Dialogues.Editor
                 target.WriteSpeakers(speakers);
                 if (writeItems) target.WriteItems(manifest, itemsCatalog, itemTexts, icons);
                 if (removeItems) target.RemoveItems();
+                if (writeQuests) target.WriteQuests(manifest, questsCatalog, questTexts);
+                if (removeQuests) target.RemoveQuests();
                 target.WriteCatalog(manifest);
             }
             finally

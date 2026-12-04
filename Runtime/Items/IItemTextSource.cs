@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Loreman.Dialogues;
-using UnityEngine.Localization;
-using UnityEngine.Localization.Settings;
-using UnityEngine.Localization.Tables;
 
 namespace Loreman.Items
 {
@@ -28,99 +26,19 @@ namespace Loreman.Items
     /// </summary>
     public sealed class LocalizationItemTextSource : IItemTextSource
     {
-        private sealed class Tables
+        private readonly ProjectStringTables _tables = new ProjectStringTables(LoremanNames.ItemsTable);
+
+        public event Action TextsChanged
         {
-            public string BaseLanguage;
-            public Locale Locale;
-            public Locale BaseLocale;
-            public StringTable Current;
-            public StringTable Base;
+            add => _tables.Changed += value;
+            remove => _tables.Changed -= value;
         }
 
-        private readonly Dictionary<Guid, Tables> _projects = new Dictionary<Guid, Tables>();
-        private bool _subscribed;
-        private bool _disposed;
+        public Task InitializeAsync(IReadOnlyList<ItemCatalog> catalogs, CancellationToken cancellationToken) =>
+            _tables.InitializeAsync(catalogs.Select(c => (c.ProjectGuid, c.BaseLanguage)).ToList(), cancellationToken);
 
-        public event Action TextsChanged;
+        public string GetText(Guid projectId, TextKey key) => _tables.GetText(projectId, key);
 
-        public async Task InitializeAsync(IReadOnlyList<ItemCatalog> catalogs, CancellationToken cancellationToken)
-        {
-            await LocalizationSettings.InitializationOperation.Task;
-            cancellationToken.ThrowIfCancellationRequested();
-            foreach (var catalog in catalogs)
-            {
-                var tables = new Tables { BaseLanguage = catalog.BaseLanguage };
-                _projects[catalog.ProjectGuid] = tables;
-                await LoadAsync(LoremanNames.ItemsTable(catalog.ProjectGuid), tables, cancellationToken);
-            }
-            if (!_subscribed)
-            {
-                _subscribed = true;
-                LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
-            }
-        }
-
-        public string GetText(Guid projectId, TextKey key)
-        {
-            if (key.IsNone || !_projects.TryGetValue(projectId, out var tables)) return string.Empty;
-            var text = tables.Current?.GetEntry(key.Id)?.GetLocalizedString();
-            if (!string.IsNullOrEmpty(text)) return text;
-            return tables.Base?.GetEntry(key.Id)?.GetLocalizedString() ?? string.Empty;
-        }
-
-        public void Dispose()
-        {
-            if (_disposed) return;
-            _disposed = true;
-            if (_subscribed) LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
-            foreach (var pair in _projects) Unload(LoremanNames.ItemsTable(pair.Key), pair.Value);
-            _projects.Clear();
-        }
-
-        private static async Task LoadAsync(string name, Tables tables, CancellationToken cancellationToken)
-        {
-            var locale = LocalizationSettings.SelectedLocale;
-            var baseLocale = FindLocale(tables.BaseLanguage);
-            if (baseLocale == locale) baseLocale = null;
-            var current = await LocalizationSettings.StringDatabase.GetTableAsync(name, locale).Task;
-            var fallback = baseLocale == null ? null : await LocalizationSettings.StringDatabase.GetTableAsync(name, baseLocale).Task;
-            cancellationToken.ThrowIfCancellationRequested();
-            tables.Locale = locale;
-            tables.BaseLocale = baseLocale;
-            tables.Current = current;
-            tables.Base = fallback;
-        }
-
-        private static void Unload(string table, Tables tables)
-        {
-            if (tables.Locale != null) LocalizationSettings.StringDatabase.ReleaseTable(table, tables.Locale);
-            if (tables.BaseLocale != null) LocalizationSettings.StringDatabase.ReleaseTable(table, tables.BaseLocale);
-        }
-
-        private static Locale FindLocale(string code)
-        {
-            if (string.IsNullOrEmpty(code)) return null;
-            foreach (var locale in LocalizationSettings.AvailableLocales.Locales)
-                if (string.Equals(locale.Identifier.Code, code, StringComparison.OrdinalIgnoreCase)) return locale;
-            return null;
-        }
-
-        private async void OnLocaleChanged(Locale locale)
-        {
-            try
-            {
-                foreach (var pair in new List<KeyValuePair<Guid, Tables>>(_projects))
-                {
-                    var old = new Tables { Locale = pair.Value.Locale, BaseLocale = pair.Value.BaseLocale };
-                    await LoadAsync(LoremanNames.ItemsTable(pair.Key), pair.Value, System.Threading.CancellationToken.None);
-                    if (old.Locale != pair.Value.Locale) Unload(LoremanNames.ItemsTable(pair.Key), old); // the new tables are there first: the words never disappear in between
-                }
-                if (!_disposed) TextsChanged?.Invoke();
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogException(e);
-            }
-        }
+        public void Dispose() => _tables.Dispose();
     }
 }

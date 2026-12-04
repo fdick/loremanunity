@@ -59,6 +59,19 @@ namespace Loreman.Dialogues.Editor
         public bool IsPresent => !string.IsNullOrEmpty(catalog);
     }
 
+    /// <summary>The quests of a build. As with the items, a build without quests has an empty <see cref="catalog"/>.</summary>
+    [Serializable]
+    public sealed class ManifestQuests
+    {
+        public string catalog;
+        public string hash;
+        public int chains;
+        public int count;
+        public int texts;
+
+        public bool IsPresent => !string.IsNullOrEmpty(catalog);
+    }
+
     [Serializable]
     public sealed class BuildManifest
     {
@@ -74,5 +87,6 @@ namespace Loreman.Dialogues.Editor
         public List<CatalogGroup> groups = new List<CatalogGroup>();
         public List<ManifestDialogue> dialogues = new List<ManifestDialogue>();
         public ManifestItems items = new ManifestItems();
+        public ManifestQuests quests = new ManifestQuests();
     }
 }

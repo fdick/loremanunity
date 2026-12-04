@@ -1,8 +1,8 @@
 {
   "name": "com.loreman.unity",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "displayName": "Loreman",
-  "description": "Plays the dialogues of a Loreman project in Unity. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
+  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
   "author": {
     "name": "Ousiron"
   },
@@ -10,6 +10,7 @@
   "documentationUrl": "https://github.com/fdick/Loreman",
   "keywords": [
     "dialogue",
+    "quests",
     "narrative",
     "localization",
     "addressables",
@@ -49,6 +50,11 @@
       "displayName": "Inventory",
       "description": "A ready inventory with the items of a Loreman project: slots with pictures, stacks, moving, sorting, saving. Needs com.unity.ugui. Brings its own demo build with seven items.",
       "path": "Samples~/Inventory"
+    },
+    {
+      "displayName": "Quests",
+      "description": "Open the scene and press Play: quest chains move on as a walker goes through zones; an interaction, a timer, a quest log, saving. Needs no input and no UI package. Brings its own demo build.",
+      "path": "Samples~/Quests"
     }
   ]
 }

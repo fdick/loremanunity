@@ -1,0 +1,24 @@
+# Making and checking the sample scenes
+
+For people who work on the package. Unity ignores this folder (the `~`), so nothing of it reaches a game's assets.
+
+The work is done in a **scratch Unity project** whose `Packages/manifest.json` points at this folder (`"com.loreman.unity": "file:<package>"`) and has `com.unity.test-framework`.
+
+## The Quests sample
+
+1. Only when the demo build changes: `python Quests/make_demo.py "<package>/Samples~/Quests/QuestTown.lorebuild"`.
+2. Copy the scripts, the asmdef and `QuestTown.lorebuild` of `Samples~/Quests` **with their `.meta` files** into `Assets/SamplesSrc/Quests` of the scratch project, and `Quests/CreateQuestSampleScene.cs` into `Assets/Editor`.
+3. Sync the build, then make the scene (two runs, each with `-batchmode -nographics -quit -projectPath <scratch>`):
+   `-executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll`, then `-executeMethod CreateQuestSampleScene.Create`.
+4. Copy `Quests.unity` and its `.meta` back to `Samples~/Quests` (and the other `.meta` files if they are new): the scene refers to the scripts by the ids in them.
+
+`QuestTown.lorebuild` is a project of its own on purpose. The demo build Loreman writes (`CityGate.lorebuild`) is the same project in every other sample; a newer copy with
+quests in one sample only would be overwritten whenever another sample's copy is synced.
+
+## Playing the samples
+
+Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests` and `Samples~/Inventory` into `Assets/SamplesSrc`, sync the builds (step 3), then run
+`-batchmode -projectPath <scratch> -runTests -testPlatform PlayMode -assemblyNames SamplesVerify -testResults <xml>` (without `-nographics` it also saves a picture of the quest scene;
+the path is in the log). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
+
+To check that a sample works with the new Input System only, give the scratch project `com.unity.inputsystem` and set *Active Input Handling* to *Input System Package*.

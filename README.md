@@ -1,6 +1,6 @@
 # Loreman
 
-Plays the dialogues of a [Loreman](https://github.com/fdick/Loreman) project in Unity 6.3+. Loreman packs a project into one `.lorebuild` file; this package
+Plays the dialogues of a [Loreman](https://github.com/fdick/Loreman) project in Unity 6.3+, and brings its [items](#items-and-the-inventory) and [quests](#quests). Loreman packs a project into one `.lorebuild` file; this package
 turns it into **Addressables** and **Unity Localization** tables, so a dialogue and its words are loaded only when the game plays it, in the language being played.
 
 ## Install
@@ -13,7 +13,7 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 ## The Loreman window
 
-*Tools → Loreman → Window*: the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues of the catalog. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Window*: the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
@@ -25,6 +25,8 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
    - one Unity Localization **string table per dialogue** (`LoremanDialogue_{id}`) and one for the speakers (`LoremanSpeakers`), with the Unity locales the project lacks;
    - the **voice-overs**: the recordings are imported as `AudioClip`s under `Audio/{dialogue}/{language}/` and put in one Localization **asset table per dialogue** (`LoremanAudio_{id}`), a clip per language. They are imported as **game audio**, not as music: Vorbis, mono, quality 0.5, and streamed from disk when long (see *Size* below).
 4. Build Addressables as you do for the rest of the game (*Build Addressables on Player Build* is on by default in Addressables 2.x).
+
+   The items and the quests of the build become a small catalog each, with a string table for their words (see [Items](#items-and-the-inventory) and [Quests](#quests)).
 
 Do not edit the generated assets: they are remade from the build. Commit them with the rest of the project (or generate them in CI with *Sync All Builds*).
 
@@ -121,6 +123,54 @@ The inventory logic itself is the plain C# class `Inventory` (it knows nothing a
 
 Words follow the language: when the player changes the Unity Localization language, `item.Name` is in the new one and `items.TextsChanged` is raised. The pictures are Addressables that are loaded when asked for and let go with the database.
 
+## Quests
+
+The quest chains of the Loreman project (the Quests tool: what the player has to do, in what order, what happens when something fails) are in the same `.lorebuild` (the build settings have a switch) and are imported with it.
+
+```csharp
+using Loreman.Quests;
+
+var quests = await LoremanQuests.GetAsync();               // the shared quest system, loaded the first time
+quests.QuestChanged += change => Log(change.Quest.Name + ": " + change.State);
+quests.ChainChanged += change => { if (change.State == QuestChainState.Completed) Reward(change.Chain); };
+
+quests.StartChain(mainStory);                              // a QuestChainReference field of a component
+var meet = quests.Find("Meet the guard");                  // by name, in the language of the player; quests.Get(reference) by a field
+quests.CompleteQuest(meet.Id);                             // false (and nothing happens) when the quest is not active
+quests.StateOf(meet);                                      // QuestState.Completed
+
+foreach (var quest in quests.ActiveQuests) ...             // for a quest log: quest.Name, .Description, .Chain, .IsOptional, .Successors
+PlayerPrefs.SetString("quests", quests.SaveToJson());      // and quests.LoadFromJson(...)
+```
+
+**States.** A quest is *Locked*, *Available*, *Active*, *Completed*, *Failed* or *Cancelled* (the last three are final); a chain is *NotStarted*, *Active*, *Completed* or *Failed*.
+
+- Starting a chain unlocks its first quests. An unlocked quest becomes *Active*, or *Available* when it has a manual start (`StartQuest`).
+- A link is followed when the quest it leaves is completed (or failed, for a failure link). A quest with several incoming links waits for all of them, or for one (*Join*); when its way is closed it is *Cancelled*.
+- A failed quest that has a failure link goes down that branch. A failed quest that has none **fails the chain**, unless it is optional.
+- A chain is *Completed* when every quest that is not optional is over; the optional ones still open are cancelled. A chain with no such quest is completed when every quest is over (an empty one at once).
+
+The calls (`StartChain`, `StartQuest`, `CompleteQuest`, `FailQuest`, `FailChain`, `ResetChain`: `IQuestActions`) never throw: one that does not fit the state returns `false`. A handler of the events may call them.
+
+**Save and load.** `SaveToJson` / `LoadFromJson` (or `Save` / `Load` with a `QuestSave`, a plain serializable class). A save of an older build is worked out again over the quests as they are now: what the player completed or failed stays, a running chain gets its locked, available, active and cancelled quests from the new links (and may complete at that moment), a chain that had ended stays ended, and what the build no longer has is ignored. A load raises `Restored` (draw everything again; no reward is given twice), then ordinary events only for what the new build changed.
+
+**In a scene, without code.** `QuestReference` and `QuestChainReference` fields are buttons with a searchable list. *Add Component → Loreman → Quests*:
+
+| Component | Sets off when… |
+|---|---|
+| **Zone Trigger** (3D) / **Zone Trigger 2D** | something enters a trigger collider (filter by tag and layers) |
+| **Interact Trigger** | you call `Interact()` from your input; optionally only while somebody is in its trigger collider (`CanInteract`, *Range Entered / Exited* for a prompt). The package reads no input itself |
+| **Timer Trigger** | a time has passed (“fail the quest after 60 s”) |
+| **Dialogue Trigger** | a dialogue of a `DialoguePlayer` is over, or a given line of it is shown |
+| **Item Trigger** | an `InventoryComponent` holds enough of an item |
+| **Event Trigger** | a UnityEvent, an animation event or a Timeline signal calls `Fire()` |
+| **State Listener** | (the other way round) a quest or chain is active, completed, failed or neither: UnityEvents, applied also when enabled and after a load |
+| **Quest System** | the quests for a scene: chains to start, UnityEvents with the names, saving to PlayerPrefs |
+
+Every trigger has a **command** (start a chain, start / complete / fail a quest, fail / reset a chain), **Once** (it reacts a single time; loading a save arms it again) and **Only When Active** (on by default: it reacts only while the command would change something, so a zone passed too early is not spent, and a timer runs only while its quest is active). Triggers that are set off before the quests are loaded do their work when they are. Your own trigger is a class derived from `QuestTrigger` that calls `Fire()`. A zone reacts to *entering*: something that already stands in it when the quest becomes active has to come in again.
+
+The quests live in the shared `QuestSystem` (`LoremanQuests`), not in the scene, so they carry over from scene to scene. The state machine alone is the plain C# class `QuestJournal` (no Unity inside).
+
 ## Timeline
 
 With the **Timeline** package (`com.unity.timeline` 1.6 or newer, optional: nothing here is compiled without it) a dialogue can be a clip.
@@ -163,11 +213,12 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 - **Canvas Dialogue UI (uGUI)** — a custom dialogue screen on a Canvas (needs `com.unity.ugui`): typed-out lines, answer buttons, language buttons.
 - **UI Toolkit Dialogue UI** — the same screen in UI Toolkit: structure in UXML, look in USS.
 - **Inventory** (needs `com.unity.ugui`) — a ready inventory screen with the items of the demo build: slots with pictures, details, moving, adding, sorting, saving, language.
+- **Quests** — a walker goes through a town and moves two quest chains on through zones, with an interaction, a timer, a quest log and saving; it needs no input and no UI package. It brings a demo build of its own, `QuestTown.lorebuild`.
 - **Timeline Dialogue** (needs `com.unity.timeline`) — a dialogue clip on a timeline: the hero walks up, the timeline waits while the guard talks, then the gate opens.
 
 The two UI samples show the usual way to make a screen: a `DialoguePlayer` on a GameObject plays the dialogue, and the screen only listens to its events.
 
-Each has a README next to its script. The first two and the Timeline sample draw with `OnGUI` so that they need no UI package. All six scenes are tested by playing them in Play Mode (clicking their buttons) in a project that has nothing but the package.
+Each has a README next to its script. The first two, the Quests and the Timeline sample draw with `OnGUI` so that they need no UI package. The scenes are tested by playing them in Play Mode in a project that has nothing but the package.
 
 ## How it is built
 
@@ -176,16 +227,16 @@ Each has a README next to its script. The first two and the Timeline sample draw
 | `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames` |
 | `Loreman.Dialogues.Runtime` | Unity, Addressables, Localization | `DialogueLibrary` (loads every catalog; loading, reference counting), `IAssetLoader`/`IDialogueTextSource`/`IDialogueAudioSource` and their Addressables/Localization implementations, `DialogueConversation`, `DialogueService`, `DialogueReference` |
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
+| `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
 | `Loreman.Dialogues.Timeline` | Unity, Timeline (only where `com.unity.timeline` ≥ 1.6 is installed) | `DialogueTrack`, `DialogueClip`, and `DialogueClipController` (the rules of a clip, tested with fakes) |
 | `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws) |
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*
-(they read `Tests/Fixtures/sample.lorebuild`, made by Loreman's own tests).
+(they read the builds in `Tests/Fixtures`, `sample.lorebuild` and `demo.lorebuild` among them made by Loreman's own tests). The scripts that make and check the sample scenes are in `Tools~/SampleScenes`.
 
 ## Limits of the first version
 
-- Dialogues only; items come next (the file format already leaves room for them).
 - A voice-over has no fallback to another language: a line without a recording in the current language is silent (`LoadAudioAsync` gives `null`).
 - Recordings go into the `.lorebuild` as they were uploaded, so a project with a lot of audio gives a big file (each recording is at most 10 MB in Loreman). Loreman streams it while building; the importer reads one recording at a time too.
 - All string tables of a locale sit in the group Localization makes for it; if you want every dialogue's words in a bundle of its own, set that group's *Bundle Mode* to *Pack Separately*.

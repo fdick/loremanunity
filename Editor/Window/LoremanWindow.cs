@@ -26,6 +26,7 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _languages;
         private VisualElement _dialogues;
         private VisualElement _items;
+        private VisualElement _quests;
         private Label _status;
 
         [MenuItem("Tools/Loreman/Window")]
@@ -81,6 +82,10 @@ namespace Loreman.Dialogues.Editor
             _items = new VisualElement();
             root.Add(_items);
 
+            root.Add(Section("Quests in the project"));
+            _quests = new VisualElement();
+            root.Add(_quests);
+
             root.Bind(_settingsObject);
             root.TrackSerializedObjectValue(_settingsObject, _ =>
             {
@@ -104,6 +109,7 @@ namespace Loreman.Dialogues.Editor
             box.Add(folder);
             box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.addressablesGroup))));
             box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.packDialoguesSeparately))));
+            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.questsAddressablesGroup))));
             box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.createMissingLocales))));
             box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.localeOverrides))));
             return box;
@@ -149,6 +155,7 @@ namespace Loreman.Dialogues.Editor
             ShowLanguages(builds);
             ShowDialogues(catalogs);
             ShowItems();
+            ShowQuests();
         }
 
         private VisualElement BuildCard(BuildInfo build)
@@ -166,7 +173,7 @@ namespace Loreman.Dialogues.Editor
             }
             else
             {
-                card.Add(new Label($"{build.AssetPath}\nBuilt {build.BuiltAt}\n{build.Dialogues} dialogue(s) · {build.Items} item(s) · {build.Speakers} speaker(s) · {build.Languages.Count} language(s)")
+                card.Add(new Label($"{build.AssetPath}\nBuilt {build.BuiltAt}\n{build.Dialogues} dialogue(s) · {build.Items} item(s) · {build.Quests} quest(s) · {build.Speakers} speaker(s) · {build.Languages.Count} language(s)")
                     { style = { opacity = 0.75f, whiteSpace = WhiteSpace.Normal } });
             }
 
@@ -300,6 +307,42 @@ namespace Loreman.Dialogues.Editor
             _items.Add(search);
             _items.Add(summary);
             _items.Add(list);
+            Show(string.Empty);
+        }
+
+        private void ShowQuests()
+        {
+            QuestLocator.Invalidate();
+            _quests.Clear();
+            var chains = QuestLocator.FindChains();
+            if (chains.Count == 0)
+            {
+                _quests.Add(new Label("No quests synced. Build the project in Loreman with the quests included.") { style = { opacity = 0.7f } });
+                return;
+            }
+            var all = QuestLocator.FindQuests();
+            var shown = all;
+            var summary = new Label { style = { marginBottom = 2, opacity = 0.75f } };
+            var list = new ListView(shown, 20, () => new Label(), (element, i) => ((Label)element).text = shown[i].FullName)
+            {
+                selectionType = SelectionType.None,
+                showBorder = true,
+            };
+
+            void Show(string query)
+            {
+                shown = QuestSearch.Filter(all, query);
+                list.itemsSource = shown;
+                list.style.height = Mathf.Clamp(shown.Count * 20 + 4, 44, 220);
+                list.Rebuild();
+                summary.text = string.IsNullOrWhiteSpace(query) ? $"{all.Count} quest(s) in {chains.Count} chain(s)" : $"{shown.Count} of {all.Count} quest(s)";
+            }
+
+            var search = new ToolbarSearchField { style = { width = Length.Auto(), marginBottom = 4 } };
+            search.RegisterValueChangedCallback(e => Show(e.newValue));
+            _quests.Add(search);
+            _quests.Add(summary);
+            _quests.Add(list);
             Show(string.Empty);
         }
 

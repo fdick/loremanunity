@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+- **Quests.** The package reads the quest chains of a `.lorebuild` (`quests/quests.bin`) and runs them:
+  - **Import:** one `QuestCatalog` asset for each Loreman project (Addressable `loreman/quests/{project}`, label `loreman.quests`, group *Loreman Quests*) and one string table for the words (`LoremanQuests_{project}`). Quests are remade only when their code changed; a build without quests removes those of an older one. The window, the inspector of a `.lorebuild` and the sync report show them. Builds that are already in a project are imported again after the update, so their quests appear.
+  - **`QuestJournal`** (no Unity inside): the states of quests and chains, parallel quests, All / Any joins, manual starts, optional quests, failure branches. `IQuestActions` never throws; events `QuestChanged` / `ChainChanged` may be handled by calling it again. `Save` / `Load` (`QuestSave`) work a save of an older build out again.
+  - **`QuestSystem`** (`await LoremanQuests.GetAsync()`): definitions with localized names and descriptions, predecessors and successors; `Find`, `Get(reference)`, `StateOf`, `ActiveQuests`; `TextsChanged`; JSON save and load. `QuestSystemComponent` gives a scene UnityEvents and saving to PlayerPrefs.
+  - **`QuestReference` / `QuestChainReference`** fields with a searchable picker.
+  - **Triggers:** zone (3D, 2D), interaction, timer, dialogue, item count, event, and a state listener.
+  - Sample **Quests**: a scene that plays by itself, with a quest log. Needs no input and no UI package.
+- `DialoguePlayer` has `CurrentDialogueId` and a new event `Ended(dialogueId, completed)`, raised after `Finished` (and, with `completed` false, when another dialogue replaces the one that plays). `Finished` is as before.
+- The pickers of the inspector share one window class.
+
 ## 0.8.0
 
 - **Items.** The `.lorebuild` of Loreman now carries the items of the project (names, descriptions, number and text parameters, folders, pictures), and the package turns them into a ready system:

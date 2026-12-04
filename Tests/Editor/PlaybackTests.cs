@@ -29,6 +29,7 @@ namespace Loreman.Dialogues.Tests
             Task.FromResult<IReadOnlyList<string>>(
                 label == LoremanNames.CatalogLabel ? Assets.Keys.Where(k => k.StartsWith("loreman/catalog/")).OrderBy(k => k).ToList()
                 : label == LoremanNames.ItemCatalogLabel ? Assets.Where(p => p.Value is Loreman.Items.ItemCatalog).Select(p => p.Key).OrderBy(k => k).ToList()
+                : label == LoremanNames.QuestCatalogLabel ? Assets.Where(p => p.Value is Loreman.Quests.QuestCatalog).Select(p => p.Key).OrderBy(k => k).ToList()
                 : new List<string>());
 
         public void Release(Object asset) => Released.Add(asset);
@@ -535,6 +536,98 @@ namespace Loreman.Dialogues.Tests
             Run(player.PlayAsync(_id));
             Assert.AreEqual(1, service.LoadedCount, "the first conversation was let go, not kept beside the second");
             Assert.AreEqual(1, _texts.Prepared);
+        }
+
+        [Test]
+        public void The_player_says_which_dialogue_ended_and_that_it_came_to_its_end()
+        {
+            var player = NewPlayer(Service());
+            var log = new List<string>();
+            player.Finished += () => log.Add("finished");
+            player.Ended += (id, completed) => log.Add("ended " + (id == _id) + " " + completed);
+
+            Assert.AreEqual(Guid.Empty, player.CurrentDialogueId);
+            Run(player.PlayAsync(_id));
+            Assert.AreEqual(_id, player.CurrentDialogueId);
+            player.Advance();
+            player.Choose(0);
+            player.Advance();
+
+            Assert.AreEqual(Guid.Empty, player.CurrentDialogueId);
+            CollectionAssert.AreEqual(new[] { "finished", "ended True True" }, log);
+        }
+
+        [Test]
+        public void A_dialogue_that_is_stopped_ends_without_having_come_to_its_end()
+        {
+            var player = NewPlayer(Service());
+            var ended = new List<bool>();
+            var finished = 0;
+            player.Finished += () => finished++;
+            player.Ended += (id, completed) => ended.Add(completed);
+            Run(player.PlayAsync(_id));
+            player.Stop();
+            player.Stop(); // nothing is playing any more
+            CollectionAssert.AreEqual(new[] { false }, ended);
+            Assert.AreEqual(1, finished, "Finished is raised as before");
+        }
+
+        [Test]
+        public void A_dialogue_that_is_replaced_ends_without_Finished_and_the_next_one_completes()
+        {
+            var player = NewPlayer(Service());
+            var ended = new List<bool>();
+            var finished = 0;
+            player.Finished += () => finished++;
+            player.Ended += (id, completed) => ended.Add(completed);
+            Run(player.PlayAsync(_id));
+            Run(player.PlayAsync(_id));
+            CollectionAssert.AreEqual(new[] { false }, ended);
+            Assert.AreEqual(0, finished, "replacing a dialogue never raised Finished");
+            player.Advance();
+            player.Choose(1);
+            CollectionAssert.AreEqual(new[] { false, true }, ended);
+        }
+
+        [Test]
+        public void A_dialogue_quest_trigger_hears_the_real_player()
+        {
+            var player = NewPlayer(Service());
+            Run(player.InitializeAsync());
+            using (var quests = QuestTestWorld.Create())
+            {
+                quests.Quests.StartChain(QuestFixture.MainChain);
+                var go = new GameObject("trigger");
+                _made.Add(go);
+                var atEnd = go.AddComponent<Loreman.Quests.QuestDialogueTrigger>();
+                atEnd.Player = player;
+                atEnd.Dialogue = new DialogueReference(_id);
+                atEnd.Command = Loreman.Quests.QuestCommand.Complete(QuestFixture.OpenDoor);
+                atEnd.UseSystem(quests.Quests);
+                atEnd.Activate();
+                var onLine = go.AddComponent<Loreman.Quests.QuestDialogueTrigger>();
+                onLine.Player = player;
+                onLine.Moment = Loreman.Quests.QuestDialogueMoment.LineShown;
+                onLine.LineId = _graph.Nodes[1].Id;
+                onLine.Command = Loreman.Quests.QuestCommand.Complete(QuestFixture.FindKey);
+                onLine.UseSystem(quests.Quests);
+                onLine.Activate();
+
+                Run(player.PlayAsync(_id));
+                Assert.AreEqual(Loreman.Quests.QuestState.Active, quests.Quests.StateOf(QuestFixture.FindKey), "the first line is not the one");
+                player.Advance();
+                Assert.AreEqual(Loreman.Quests.QuestState.Completed, quests.Quests.StateOf(QuestFixture.FindKey));
+                Assert.AreEqual(Loreman.Quests.QuestState.Active, quests.Quests.StateOf(QuestFixture.OpenDoor));
+                player.Stop();
+                Assert.AreEqual(Loreman.Quests.QuestState.Active, quests.Quests.StateOf(QuestFixture.OpenDoor), "a stopped dialogue did not come to its end");
+
+                Run(player.PlayAsync(_id));
+                player.Advance();
+                player.Choose(1);
+                Assert.AreEqual(Loreman.Quests.QuestState.Completed, quests.Quests.StateOf(QuestFixture.OpenDoor));
+                atEnd.Deactivate();
+                onLine.Deactivate();
+            }
         }
 
         [Test]

@@ -41,6 +41,10 @@ namespace Loreman.Dialogues.Editor
         [Tooltip("Compress the pictures of the items (smaller, fine for most art). Turn it off for pixel art that must stay crisp. Applied once, when a picture is first imported.")]
         public bool compressItemIcons = true;
 
+        [Header("Quests")]
+        [Tooltip("The Addressables group of the quest catalogs.")]
+        public string questsAddressablesGroup = "Loreman Quests";
+
         [Header("Voice-overs")]
         [Tooltip("Import the recordings as compact game audio: Vorbis, mono, long ones streamed. Without it Unity keeps its defaults, which are meant for music and sound effects. Applied once, when a recording is first imported; change a clip's own import settings afterwards and they are kept.")]
         public bool optimizeVoiceOvers = true;
@@ -87,6 +91,11 @@ namespace Loreman.Dialogues.Editor
         public string ItemCatalogPath(Guid projectId) => ItemsFolder(projectId) + "/Items.asset";
 
         public string ItemIconsFolder(Guid projectId) => ItemsFolder(projectId) + "/Icons";
+
+        /// <summary>The quests of one Loreman project.</summary>
+        public string QuestsFolder(Guid projectId) => outputFolder.TrimEnd('/') + "/Quests/" + projectId.ToString("N");
+
+        public string QuestCatalogPath(Guid projectId) => QuestsFolder(projectId) + "/Quests.asset";
 
         public string TablesFolder => outputFolder.TrimEnd('/') + "/Localization";
 

@@ -92,6 +92,18 @@ namespace Loreman.Dialogues.Tests
                 Icons = icons;
             }
             public void RemoveItems() => Log.Add("remove items");
+
+            public string QuestsHashValue = "";
+            public byte[] QuestsCatalog;
+            public IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> QuestTexts;
+            public string QuestsHash => QuestsHashValue;
+            public void WriteQuests(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts)
+            {
+                Log.Add("quests " + manifest.quests.count);
+                QuestsCatalog = catalog;
+                QuestTexts = texts;
+            }
+            public void RemoveQuests() => Log.Add("remove quests");
         }
 
         [Test]
@@ -103,7 +115,7 @@ namespace Loreman.Dialogues.Tests
                 var report = BuildSynchronizer.Run(file, target);
                 Assert.AreEqual(1, report.Added);
                 Assert.IsFalse(report.WasUpToDate);
-                CollectionAssert.AreEqual(new[] { "begin", "locales", "write Gate", "speakers en,ru", "catalog", "end" }, target.Log);
+                CollectionAssert.AreEqual(new[] { "begin", "locales", "write Gate", "speakers en,ru", "quests 6", "catalog", "end" }, target.Log);
                 CollectionAssert.AreEquivalent(new[] { "en", "ru", "de" }, target.Languages);
                 var texts = target.Texts[SampleBuild.Gate(file.Manifest).Guid];
                 CollectionAssert.AreEquivalent(new[] { "en", "ru" }, texts.Keys); // there is nothing in German
@@ -136,8 +148,7 @@ namespace Loreman.Dialogues.Tests
         {
             using (var file = SampleBuild.Open())
             {
-                var gate = SampleBuild.Gate(file.Manifest);
-                var target = new FakeTarget { Hash = file.Manifest.contentHash, Existing = new Dictionary<Guid, string> { [gate.Guid] = gate.hash } };
+                var target = AtTheBuild(file);
                 var report = BuildSynchronizer.Run(file, target);
                 Assert.IsTrue(report.WasUpToDate);
                 Assert.AreEqual(1, report.Unchanged);
@@ -237,6 +248,94 @@ namespace Loreman.Dialogues.Tests
             }
         }
 
+        // ── quests ──
+
+        /// <summary>A project that is exactly at the sample build.</summary>
+        private static FakeTarget AtTheBuild(LoreBuildFile file)
+        {
+            var gate = SampleBuild.Gate(file.Manifest);
+            return new FakeTarget { Hash = file.Manifest.contentHash, Existing = new Dictionary<Guid, string> { [gate.Guid] = gate.hash }, QuestsHashValue = file.Manifest.quests.hash };
+        }
+
+        [Test]
+        public void A_build_with_quests_writes_them_with_their_texts_before_the_catalog()
+        {
+            using (var file = SampleBuild.Open())
+            {
+                var target = new FakeTarget();
+                var report = BuildSynchronizer.Run(file, target);
+                Assert.IsTrue(report.QuestsWritten);
+                Assert.AreEqual(6, report.Quests);
+                Assert.AreEqual(1, report.QuestChains);
+                CollectionAssert.Contains(target.Log, "quests 6");
+                Assert.Less(target.Log.IndexOf("quests 6"), target.Log.IndexOf("catalog"), "the quests are in before the catalog says the build is synced");
+                Assert.AreEqual(1, Loreman.Quests.QuestsReader.Read(target.QuestsCatalog).Chains.Count);
+                CollectionAssert.AreEquivalent(new[] { "en", "ru" }, target.QuestTexts.Keys); // nothing is translated into German: no table
+                Assert.AreEqual(13, target.QuestTexts["en"].Count);
+                Assert.AreEqual(13, target.QuestTexts["ru"].Count);
+                StringAssert.Contains("quests: 6 in 1 chain(s) written", report.ToString());
+            }
+        }
+
+        [Test]
+        public void Quests_are_written_again_only_when_their_code_changed()
+        {
+            using (var file = SampleBuild.Open())
+            {
+                var changed = AtTheBuild(file);
+                changed.QuestsHashValue = "older";
+                Assert.IsFalse(BuildSynchronizer.Run(file, changed).WasUpToDate);
+                CollectionAssert.Contains(changed.Log, "quests 6");
+
+                var lost = AtTheBuild(file);
+                lost.QuestsHashValue = ""; // the assets were deleted: they come back
+                BuildSynchronizer.Run(file, lost);
+                CollectionAssert.Contains(lost.Log, "quests 6");
+
+                var unchanged = AtTheBuild(file);
+                unchanged.Hash = "older"; // something else of the build changed
+                var report = BuildSynchronizer.Run(file, unchanged);
+                Assert.IsFalse(report.QuestsWritten);
+                Assert.IsFalse(unchanged.Log.Any(l => l.StartsWith("quests")));
+                StringAssert.Contains("quests: 6 unchanged", report.ToString());
+
+                var forced = AtTheBuild(file);
+                BuildSynchronizer.Run(file, forced, force: true);
+                CollectionAssert.Contains(forced.Log, "quests 6");
+            }
+        }
+
+        [Test]
+        public void A_build_without_quests_removes_the_quests_an_older_build_left_and_otherwise_does_not_touch_them()
+        {
+            using (var file = SampleBuild.OpenItems()) // a build with items and no quests
+            {
+                var none = new FakeTarget();
+                var report = BuildSynchronizer.Run(file, none);
+                Assert.IsFalse(report.QuestsWritten);
+                Assert.IsFalse(none.Log.Any(l => l.StartsWith("quests") || l == "remove quests"));
+
+                var older = new FakeTarget { Hash = file.Manifest.contentHash, ItemsHashValue = file.Manifest.items.hash, QuestsHashValue = "from an older build" };
+                report = BuildSynchronizer.Run(file, older);
+                Assert.IsTrue(report.QuestsRemoved);
+                CollectionAssert.Contains(older.Log, "remove quests");
+                StringAssert.Contains("quests: removed", report.ToString());
+            }
+        }
+
+        [Test]
+        public void A_build_whose_quests_are_damaged_changes_nothing()
+        {
+            var chains = QuestFixture.Chains();
+            chains[0].Links.Add((1, 0, false)); // a cycle
+            using (var file = LoreBuildFile.Open(new System.IO.MemoryStream(QuestFixture.Build(chains))))
+            {
+                var target = new FakeTarget();
+                Assert.Throws<DialogueFormatException>(() => BuildSynchronizer.Run(file, target));
+                Assert.IsEmpty(target.Log);
+            }
+        }
+
         [Test]
         public void The_target_is_always_told_that_the_sync_is_over()
         {
@@ -263,6 +362,9 @@ namespace Loreman.Dialogues.Tests
             public string ItemsHash => "";
             public void WriteItems(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts, IReadOnlyList<SyncIconFile> icons) { }
             public void RemoveItems() { }
+            public string QuestsHash => "";
+            public void WriteQuests(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts) { }
+            public void RemoveQuests() { }
         }
     }
 }

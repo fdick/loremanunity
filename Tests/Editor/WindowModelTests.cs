@@ -64,6 +64,13 @@ namespace Loreman.Dialogues.Tests
         }
 
         [Test]
+        public void The_addressables_group_of_the_quests_needs_a_name()
+        {
+            _settings.questsAddressablesGroup = "";
+            Assert.AreEqual(nameof(LoremanSettings.questsAddressablesGroup), Errors(SettingsValidator.Validate(_settings)).Single().Field);
+        }
+
+        [Test]
         public void A_language_mapping_needs_both_codes_and_a_language_is_mapped_once()
         {
             _settings.localeOverrides.Add(new LocaleOverride { loremanCode = "pt-br", unityCode = "" });

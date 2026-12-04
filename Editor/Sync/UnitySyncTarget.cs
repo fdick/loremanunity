@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Tables;
 using Loreman.Items;
+using Loreman.Quests;
 
 namespace Loreman.Dialogues.Editor
 {
@@ -345,6 +346,47 @@ namespace Loreman.Dialogues.Editor
             }
             DeleteCollection(LocalizationEditorSettings.GetStringTableCollection(LoremanNames.ItemsTable(_projectId)));
             var folder = _settings.ItemsFolder(_projectId);
+            if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
+        }
+
+        // ── quests ──
+
+        /// <summary>The code of the quests the project has now; empty when there are none, or when the catalog or its texts are gone, so that the next sync makes them again.</summary>
+        public string QuestsHash
+        {
+            get
+            {
+                var path = _settings.QuestCatalogPath(_projectId);
+                var catalog = AssetDatabase.LoadAssetAtPath<QuestCatalog>(path);
+                if (catalog == null || !IsRegistered(path, LoremanNames.QuestCatalogAddress(_projectId))) return string.Empty;
+                if (LocalizationEditorSettings.GetStringTableCollection(LoremanNames.QuestsTable(_projectId)) == null) return string.Empty;
+                return catalog.ContentHash ?? string.Empty;
+            }
+        }
+
+        public void WriteQuests(BuildManifest manifest, byte[] catalogBytes, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts)
+        {
+            LoremanSettings.EnsureFolder(_settings.QuestsFolder(_projectId));
+            FillCollection(LoremanNames.QuestsTable(_projectId), texts);
+
+            var path = _settings.QuestCatalogPath(_projectId);
+            var catalog = AssetDatabase.LoadAssetAtPath<QuestCatalog>(path);
+            var isNew = catalog == null;
+            if (isNew) catalog = ScriptableObject.CreateInstance<QuestCatalog>();
+            catalog.Populate(_projectId.ToString("D"), manifest.projectName, manifest.quests.hash, manifest.baseLanguage, catalogBytes);
+            if (isNew) AssetDatabase.CreateAsset(catalog, path);
+            else EditorUtility.SetDirty(catalog);
+            RegisterAddressableIn(path, LoremanNames.QuestCatalogAddress(_projectId), true, _settings.questsAddressablesGroup, LoremanNames.QuestCatalogLabel);
+        }
+
+        public void RemoveQuests()
+        {
+            var path = _settings.QuestCatalogPath(_projectId);
+            var guid = AssetDatabase.AssetPathToGUID(path);
+            if (!string.IsNullOrEmpty(guid)) AddressableAssetSettingsDefaultObject.GetSettings(false)?.RemoveAssetEntry(guid, false);
+            AssetDatabase.DeleteAsset(path);
+            DeleteCollection(LocalizationEditorSettings.GetStringTableCollection(LoremanNames.QuestsTable(_projectId)));
+            var folder = _settings.QuestsFolder(_projectId);
             if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
         }
 

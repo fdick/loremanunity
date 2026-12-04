@@ -41,6 +41,15 @@ namespace Loreman.Dialogues
         /// address because two projects may have the same picture.</summary>
         public static string ItemIconAddress(Guid projectId, string code) => "loreman/items/" + projectId.ToString("N") + "/icons/" + code;
 
+        /// <summary>The Addressables label of the quest catalogs. The game loads every catalog that has it: each build of a Loreman project has one.</summary>
+        public const string QuestCatalogLabel = "loreman.quests";
+
+        /// <summary>The address of the quest catalog of a project: every quest chain of the build in one small asset.</summary>
+        public static string QuestCatalogAddress(Guid projectId) => "loreman/quests/" + projectId.ToString("N");
+
+        /// <summary>The Unity Localization table (collection) that holds the names and descriptions of the quest chains and quests of a project, one string for each language.</summary>
+        public static string QuestsTable(Guid projectId) => "LoremanQuests_" + projectId.ToString("N");
+
         /// <summary>The address of the graph of a dialogue.</summary>
         public static string DialogueAddress(Guid dialogueId) => "loreman/dialogues/" + dialogueId.ToString("N");
 

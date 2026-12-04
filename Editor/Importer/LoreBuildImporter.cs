@@ -7,7 +7,8 @@ using UnityEngine;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>Makes a .lorebuild file an asset of the project (with a summary in the inspector). Turning it into dialogues is <see cref="LoreBuildPostprocessor"/>'s job.</summary>
-    [ScriptedImporter(1, "lorebuild")]
+    // version 2: the builds are imported again after the update of the package, which brings the quests of a build that is already synced into the project
+    [ScriptedImporter(2, "lorebuild")]
     public sealed class LoreBuildImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -26,6 +27,7 @@ namespace Loreman.Dialogues.Editor
                     reference.dialogueCount = m.dialogues.Count;
                     reference.speakerCount = m.speakers.Count;
                     reference.itemCount = m.items != null && m.items.IsPresent ? m.items.count : 0;
+                    reference.questCount = m.quests != null && m.quests.IsPresent ? m.quests.count : 0;
                 }
             }
             catch (Exception e)
@@ -55,6 +57,7 @@ namespace Loreman.Dialogues.Editor
             EditorGUILayout.LabelField("Dialogues", r.dialogueCount.ToString());
             EditorGUILayout.LabelField("Speakers", r.speakerCount.ToString());
             EditorGUILayout.LabelField("Items", r.itemCount.ToString());
+            EditorGUILayout.LabelField("Quests", r.questCount.ToString());
             EditorGUILayout.LabelField("Languages", string.Join(", ", r.languages) + "  (base: " + r.baseLanguage + ")");
             EditorGUILayout.LabelField("Content", r.contentHash);
             EditorGUILayout.Space();

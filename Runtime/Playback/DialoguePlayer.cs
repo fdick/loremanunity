@@ -38,6 +38,7 @@ namespace Loreman.Dialogues
         private bool _ownsService;
         private Task _initialization;
         private DialogueConversation _talk;
+        private DialogueConversation _stopping;
         private CancellationTokenSource _lifetime = new CancellationTokenSource();
         private int _generation;
 
@@ -53,12 +54,21 @@ namespace Loreman.Dialogues
         /// <summary>The dialogue is over (it ended, or <see cref="Stop"/> was called).</summary>
         public event Action Finished;
 
+        /// <summary>
+        /// A dialogue is over, with its id: true when it came to its end, false when it was cut short (<see cref="Stop"/>, or another dialogue was played).
+        /// Raised after <see cref="Finished"/>.
+        /// </summary>
+        public event Action<Guid, bool> Ended;
+
         /// <summary>Something went wrong (a dialogue could not be loaded…). It is also written to the Console.</summary>
         public event Action<Exception> Failed;
 
         public bool IsReady => _service != null && _service.IsInitialized;
 
         public bool IsPlaying => _talk != null;
+
+        /// <summary>The dialogue that is playing, or <see cref="Guid.Empty"/>.</summary>
+        public Guid CurrentDialogueId => _talk?.DialogueId ?? Guid.Empty;
 
         /// <summary>What is on the screen now (null when no dialogue is playing).</summary>
         public DialogueView Current => _talk?.Current;
@@ -167,8 +177,10 @@ namespace Loreman.Dialogues
         {
             await InitializeAsync();
             if (dialogueId == Guid.Empty) throw new InvalidOperationException("Loreman: there is no dialogue to play (the catalog is empty and none is chosen).");
+            var replaced = CurrentDialogueId;
             CloseConversation();
             var generation = ++_generation;
+            if (replaced != Guid.Empty) Ended?.Invoke(replaced, false);
 
             var talk = await _service.StartAsync(dialogueId, _lifetime.Token);
             if (generation != _generation)
@@ -195,7 +207,9 @@ namespace Loreman.Dialogues
             ++_generation; // a dialogue that is still loading must not start
             var talk = _talk;
             if (talk == null) return;
+            _stopping = talk;
             talk.Stop(); // raises Finished through OnFinished, which lets the conversation go
+            _stopping = null;
         }
 
         // ── events of the conversation ──
@@ -215,8 +229,11 @@ namespace Loreman.Dialogues
 
         private void OnFinished()
         {
+            var id = CurrentDialogueId;
+            var completed = _talk != _stopping;
             CloseConversation();
             Finished?.Invoke();
+            if (id != Guid.Empty) Ended?.Invoke(id, completed);
         }
 
         private void CloseConversation()

@@ -1,0 +1,17 @@
+{
+    "name": "SamplesVerify",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Loreman.Dialogues.Core",
+        "Loreman.Dialogues.Runtime",
+        "Loreman.Dialogues.Samples.Quests",
+        "Unity.Localization",
+        "Unity.ResourceManager",
+        "Unity.Addressables"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

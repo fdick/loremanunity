@@ -8,7 +8,8 @@ namespace Loreman.Dialogues.Tests
     /// <summary>
     /// The sample build made by Loreman's own tests (Tests/Fixtures/sample.lorebuild), so this package is tested against the bytes the server really writes.
     /// It holds one dialogue "Gate": Guard says "Halt! Who goes there?" (note "shout"), then Hero's choice "Let me pass?" (note "if: has_pass") with the answers
-    /// "Of course" (leads to Guard's "Move along.") and "Never" (ends). Languages: en (base), ru (partly translated), de (nothing translated).
+    /// "Of course" (leads to Guard's "Move along.") and "Never" (ends), and the quest chain “Enter the city” (<see cref="EnterTheCity"/>).
+    /// Languages: en (base), ru (partly translated), de (nothing translated).
     /// </summary>
     internal static class SampleBuild
     {
@@ -49,6 +50,21 @@ namespace Loreman.Dialogues.Tests
         }
 
         public static LoreBuildFile OpenItems() => LoreBuildFile.Open(ItemsPath);
+
+        /// <summary>
+        /// The demo build of Loreman's samples as its tests write it now (Tests/Fixtures/demo.lorebuild, project "City Gate"): a dialogue with voice-overs, seven items
+        /// and the quest chain “Enter the city”, in English and Russian.
+        /// </summary>
+        public static string DemoPath
+        {
+            get
+            {
+                var info = PackageInfo.FindForAssembly(typeof(SampleBuild).Assembly);
+                return System.IO.Path.Combine(info.resolvedPath, "Tests", "Fixtures", "demo.lorebuild");
+            }
+        }
+
+        public static LoreBuildFile OpenDemo() => LoreBuildFile.Open(DemoPath);
 
         public static byte[] Bytes() => File.ReadAllBytes(Path);
 

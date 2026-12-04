@@ -1,0 +1,26 @@
+{
+    "name": "Loreman.Dialogues.Samples.Quests",
+    "rootNamespace": "Loreman.Dialogues.Samples.QuestsExample",
+    "references": [
+        "Loreman.Dialogues.Core",
+        "Loreman.Dialogues.Runtime",
+        "Unity.Localization"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "LOREMAN_SAMPLE_PHYSICS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.physics",
+            "expression": "1.0.0",
+            "define": "LOREMAN_SAMPLE_PHYSICS"
+        }
+    ],
+    "noEngineReferences": false
+}

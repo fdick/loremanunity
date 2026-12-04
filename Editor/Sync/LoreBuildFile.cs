@@ -36,6 +36,10 @@ namespace Loreman.Dialogues.Editor
 
         public static string ItemTextsPath(string language) => "texts/" + language + "/items.bin";
 
+        public const string QuestsPath = "quests/quests.bin";
+
+        public static string QuestTextsPath(string language) => "texts/" + language + "/quests.bin";
+
         public static LoreBuildFile Open(string path)
         {
             // FileShare.ReadWrite: Loreman or the browser may still be finishing the file

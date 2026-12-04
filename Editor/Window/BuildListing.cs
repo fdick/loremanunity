@@ -32,6 +32,8 @@ namespace Loreman.Dialogues.Editor
 
         public int Items { get; set; }
 
+        public int Quests { get; set; }
+
         /// <summary>Why the file cannot be read (damaged, not a build, a newer version), or null.</summary>
         public string Error { get; set; }
 
@@ -61,6 +63,7 @@ namespace Loreman.Dialogues.Editor
                     info.Dialogues = m.dialogues.Count;
                     info.Speakers = m.speakers.Count;
                     info.Items = m.items != null && m.items.IsPresent ? m.items.count : 0;
+                    info.Quests = m.quests != null && m.quests.IsPresent ? m.quests.count : 0;
                     info.IsSynced = syncedHashes != null && syncedHashes.TryGetValue(projectId, out var hash) && !string.IsNullOrEmpty(hash) && hash == m.contentHash;
                 }
             }
