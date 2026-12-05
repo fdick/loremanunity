@@ -58,14 +58,20 @@ namespace Loreman.Dialogues.Editor
             _cachedAt = EditorApplication.timeSinceStartup;
         }
 
-        private static void Add(QuestCatalog catalog, bool severalProjects, IReadOnlyDictionary<string, string> map, List<QuestEntry> chains, List<QuestEntry> quests)
+        /// <summary>The words of a catalog in the language of its project (an empty string where the table has none).</summary>
+        internal static Func<TextKey, string> BaseTexts(QuestCatalog catalog, IReadOnlyDictionary<string, string> map)
         {
-            var data = catalog.Data;
             var collection = LocalizationEditorSettings.GetStringTableCollection(LoremanNames.QuestsTable(catalog.ProjectGuid));
             var code = LocaleCodes.ToUnity(catalog.BaseLanguage, map);
             var table = collection?.StringTables.FirstOrDefault(t => string.Equals(t.LocaleIdentifier.Code, code, StringComparison.OrdinalIgnoreCase))
                         ?? collection?.StringTables.FirstOrDefault();
-            string Text(TextKey key) => key.IsNone || table == null ? string.Empty : table.GetEntry(key.Id)?.Value ?? string.Empty;
+            return key => key.IsNone || table == null ? string.Empty : table.GetEntry(key.Id)?.Value ?? string.Empty;
+        }
+
+        private static void Add(QuestCatalog catalog, bool severalProjects, IReadOnlyDictionary<string, string> map, List<QuestEntry> chains, List<QuestEntry> quests)
+        {
+            var data = catalog.Data;
+            var Text = BaseTexts(catalog, map);
             string Named(TextKey key) => Text(key) is var text && text.Length > 0 ? text : "(unnamed)";
 
             var project = !severalProjects ? string.Empty : string.IsNullOrWhiteSpace(catalog.ProjectName) ? "Project" : catalog.ProjectName;
@@ -83,6 +89,13 @@ namespace Loreman.Dialogues.Editor
     /// <summary>Anything imported may be a quest catalog or a table of its words: the lists are read again.</summary>
     internal sealed class QuestLocatorInvalidator : AssetPostprocessor
     {
-        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom) => QuestLocator.Invalidate();
+        /// <summary>Assets were imported, moved or deleted.</summary>
+        internal static event Action Imported;
+
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+        {
+            QuestLocator.Invalidate();
+            Imported?.Invoke();
+        }
     }
 }

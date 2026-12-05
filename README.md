@@ -13,7 +13,7 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 ## The Loreman window
 
-*Tools → Loreman → Window* (the quests of a running game have a window of their own, the [Quest Monitor](#quest-monitor-see-the-quests-while-the-game-runs)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
@@ -172,18 +172,29 @@ Every trigger has a **command** (start a chain, start / complete / fail a quest,
 
 The quests live in the shared `QuestSystem` (`LoremanQuests`), not in the scene, so they carry over from scene to scene. The state machine alone is the plain C# class `QuestJournal` (no Unity inside).
 
-### Quest Monitor: see the quests while the game runs
+### Quest Monitor: the quests of a scene and of the running game
 
-Open *Window → Loreman → Quest Monitor* (or the **Quest Monitor…** button of the Loreman window), dock it beside the Game view and press **Play**. It is a window of the editor; nothing of it is in a build of the game.
+Open *Tools → Loreman → Quest Monitor* (or the **Quest Monitor…** button of the Loreman window) and dock it where you like. It is a window of the editor; nothing of it is in a build of the game.
+
+#### Before Play Mode: what the open scenes do with the quests
+
+- **What is shown:** chain by chain and quest by quest, every object of the open scenes that refers to it: its place in the hierarchy, the component, what it does (*completes on zone enter*, *starts chain on interaction*, *fails after 12 s*, *listens*, *starts chain when loaded*) and the marks *once*, *only when active*, *inactive object*, *disabled*. **Click a row** to select and ping the object.
+- **What is looked through:** every loaded scene, inactive objects and prefab instances included, and the prefab that is open in Prefab Mode: the package's triggers (your own subclasses of `QuestTrigger` too), the State Listener, the Quest System, and any `QuestReference`, `QuestChainReference` or `QuestCommand` field your own components serialize, also inside lists and serializable classes. Not followed: references inside other assets a component points at (a ScriptableObject, a prefab that is only referenced), and ids you keep as text. Of one component the first 2000 values that could lead to a reference are looked at (the window says when there were more).
+- **Names** come from the imported quest catalogs, in the language of the project. With several builds each chain says its project.
+- **Problems** are listed on top: a reference with nothing picked, an id that no catalog has (deleted in Loreman, or the build is not synced), a chain or quest that two catalogs have (the game takes only one), a damaged catalog.
+- **Show not wired** lists also the chains and quests of the catalogs that nothing in the open scenes refers to, marked *not wired in this scene*. (A quest may well be moved on by code alone, or by another scene.)
+- It looks again a moment after the hierarchy or a component changes, a scene is opened, closed or saved, undo / redo and an import; **Refresh** does it on demand. Nothing is looked through while nothing happens, nor in Play Mode.
+
+#### In Play Mode: the states of the quests
 
 - **What is shown:** every chain with its state and how many of its quests are over, and every quest with a coloured badge: *Locked*, *Available*, *Active*, *Completed*, *Failed* or *Cancelled*. *Optional* and *manual* quests are marked, and a locked quest says what it waits for (“waits for: Meet the guard (completed)”, “waits for any of: …”). Hover a name for the description.
 - **Finding:** the coloured buttons on top count the quests in each state; click one to hide or show that state. **Only active** shows just what is going on now. The search box takes words of the name of a quest or of its chain.
 - **Moving the quests on (debugging):** *Start*, *Fail* and *Reset* for a chain; *Start*, *Complete* and *Fail* for a quest. A button is enabled only while the call would change something. They act on the running game: its events are raised and its triggers and listeners react. Nothing is saved by the window.
 - **Recent changes:** the last 50 changes of states, with the time, from the moment the window began to watch. Leave it open before pressing Play to see the chains start.
 - **Which system:** the shared one (`LoremanQuests`) comes first; if the game made other `QuestSystem`s, pick from the list at the top. **Select Component** selects the Quest System component(s) of the scene that use it, **Ping Catalog** the catalog asset(s).
-- **Nothing there?** Outside Play Mode there is nothing to watch. In Play Mode, if nothing has asked for quests yet, **Load Quests** loads the shared system (no chain is started).
+- **Nothing there?** If nothing has asked for quests yet, **Load Quests** loads the shared system (no chain is started).
 
-It draws again only when a quest system reports a change, so it costs nothing while nothing happens.
+In Play Mode it draws again only when a quest system reports a change, so it costs nothing while nothing happens.
 
 ## Timeline
 
@@ -243,7 +254,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
 | `Loreman.Dialogues.Timeline` | Unity, Timeline (only where `com.unity.timeline` ≥ 1.6 is installed) | `DialogueTrack`, `DialogueClip`, and `DialogueClipController` (the rules of a clip, tested with fakes) |
-| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides; `QuestMonitorWindow` draws) |
+| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides about the running game; `QuestSceneScanner`, `QuestCatalogIndex` and `QuestSceneModel` about the open scenes; `QuestMonitorWindow` and `QuestSceneView` draw) |
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*

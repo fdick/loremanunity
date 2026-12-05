@@ -480,7 +480,7 @@ namespace Loreman.Dialogues.Tests
         private static VisualElement ChainRow(EditorWindow window, Guid id) => window.rootVisualElement.Q("chain-" + id.ToString("D"));
 
         [Test]
-        public void Outside_play_mode_the_window_only_says_to_enter_it()
+        public void Outside_play_mode_the_window_shows_no_live_quests_and_says_to_enter_it()
         {
             var window = ScriptableObject.CreateInstance<QuestMonitorWindow>();
             try

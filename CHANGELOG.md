@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- **The Quest Monitor shows the quests of the open scenes before Play Mode.** Chain by chain and quest by quest: the objects that refer to it, the component, what it does (*completes on zone enter*, *starts chain*, *listens*, ...), *once* / *only when active* / *inactive object* / *disabled*; a click selects and pings the object.
+  - Looks through all loaded scenes (inactive objects and prefab instances too) and the open Prefab Mode: triggers (your subclasses too), State Listener, Quest System, and every `QuestReference` / `QuestChainReference` / `QuestCommand` field your components serialize.
+  - Problems: empty references, ids that no catalog has, chains or quests that two catalogs have, damaged catalogs.
+  - *Show not wired* lists also what nothing in the scene refers to. Refreshes after changes of the hierarchy, components, scenes, undo / redo and imports, and with the *Refresh* button; nothing is looked through in Play Mode.
+- **Moved:** the menu item is now *Tools → Loreman → Quest Monitor* (it was under *Window → Loreman*). The items of *Tools → Loreman* have a fixed order.
+
 ## 0.10.0
 
 - **Quest Monitor** (*Window → Loreman → Quest Monitor*, or the button in the Loreman window): an editor window that shows, in Play Mode, which quests are locked, available, active, completed, failed or cancelled.

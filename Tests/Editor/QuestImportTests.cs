@@ -176,5 +176,29 @@ namespace Loreman.Dialogues.Tests
             StringAssert.EndsWith("The door", cat.Group);
             Assert.AreEqual("optional", cat.Info);
         }
+
+        [Test]
+        public void The_quest_monitor_names_what_a_scene_refers_to_from_the_imported_catalog()
+        {
+            Sync();
+            var go = new GameObject("Key");
+            try
+            {
+                go.AddComponent<QuestEventTrigger>().Command = QuestCommand.Complete(QuestFixture.FindKey);
+                var model = new QuestSceneModel(() => QuestSceneScanner.Scan(new[] { new QuestSceneRoots("Scene", new[] { go }) }));
+                model.Rescan();
+
+                var chain = model.Chains().Single(c => c.Chain.Id == QuestFixture.MainChain);
+                Assert.AreEqual("The door", chain.Chain.Name);
+                Assert.AreEqual("Get inside.", chain.Chain.Description);
+                var quest = chain.Quests.Single();
+                Assert.AreEqual("Find the key", quest.Quest.Name);
+                Assert.AreSame(go, quest.Uses.Single().Component.gameObject);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }

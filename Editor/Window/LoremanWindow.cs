@@ -29,7 +29,7 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _quests;
         private Label _status;
 
-        [MenuItem("Tools/Loreman/Window")]
+        [MenuItem("Tools/Loreman/Window", false, 1000)]
         public static void Open()
         {
             var window = GetWindow<LoremanWindow>();
@@ -83,7 +83,7 @@ namespace Loreman.Dialogues.Editor
             root.Add(_items);
 
             root.Add(Section("Quests in the project"));
-            root.Add(new Button(QuestMonitorWindow.Open) { text = "Quest Monitor…", tooltip = "The quests of the running game and their states (also Window → Loreman → Quest Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
+            root.Add(new Button(QuestMonitorWindow.Open) { text = "Quest Monitor…", tooltip = "The quests of the open scene, and in Play Mode their states in the running game (also Tools → Loreman → Quest Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             _quests = new VisualElement();
             root.Add(_quests);
 

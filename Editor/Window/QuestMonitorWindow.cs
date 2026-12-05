@@ -3,17 +3,20 @@ using System.Collections.Generic;
 using System.Linq;
 using Loreman.Quests;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// The Quest Monitor (Window → Loreman → Quest Monitor): the quests of the running game, chain by chain, with their states, what the locked ones wait for,
-    /// what changed lately, and buttons to move them on while debugging. What is listed and what a button may do is decided by <see cref="QuestMonitorModel"/>,
-    /// which is tested without the window. It draws again only when a quest system says that something changed.
+    /// The Quest Monitor (Tools → Loreman → Quest Monitor). Before Play Mode: the quests the open scenes refer to, with the objects that do and what is wrong with
+    /// the references (<see cref="QuestSceneModel"/>). In Play Mode: the quests of the running game, chain by chain, with their states, what the locked ones wait for,
+    /// what changed lately, and buttons to move them on while debugging (<see cref="QuestMonitorModel"/>). Both models are tested without the window. It looks and
+    /// draws again only when something changed.
     /// </summary>
     public sealed class QuestMonitorWindow : EditorWindow
     {
@@ -25,6 +28,11 @@ namespace Loreman.Dialogues.Editor
         [SerializeField] private int hiddenStates;
         [SerializeField] private List<string> collapsed = new List<string>();
         [SerializeField] private bool logOpen = true;
+        [SerializeField] private bool showUnwired;
+        [SerializeField] private List<string> sceneCollapsed = new List<string>();
+
+        // changes of a scene come in bursts: they are looked at once, a moment later
+        private const int ScanDelayMs = 250;
 
         internal Func<bool> Playing = () => EditorApplication.isPlaying;
 
@@ -34,7 +42,11 @@ namespace Loreman.Dialogues.Editor
         private readonly Dictionary<QuestDefinition, QuestView> _questViews = new Dictionary<QuestDefinition, QuestView>();
         private QuestSystem _viewsOf;
         private bool _scheduled;
+        private QuestSceneModel _scene;
+        private QuestSceneView _sceneView;
+        private bool _scanScheduled;
 
+        private Toolbar _toolbar;
         private DropdownField _picker;
         private Label _single;
         private ToolbarButton _selectComponent;
@@ -50,7 +62,7 @@ namespace Loreman.Dialogues.Editor
         private Label _logText;
         private VisualElement _logBox;
 
-        [MenuItem("Window/Loreman/Quest Monitor")]
+        [MenuItem("Tools/Loreman/Quest Monitor", false, 1001)]
         public static void Open()
         {
             var window = GetWindow<QuestMonitorWindow>();
@@ -60,14 +72,38 @@ namespace Loreman.Dialogues.Editor
 
         internal QuestMonitorModel Model => _model;
 
+        internal QuestSceneModel SceneModel
+        {
+            get => _scene;
+            set
+            {
+                _scene = value;
+                _scene.ShowUnwired = showUnwired;
+            }
+        }
+
+        // the scenes of Play Mode are the game's: nothing is looked through then, nor while the editor is on its way into it
+        private bool CanScan => !Playing() && !EditorApplication.isPlayingOrWillChangePlaymode;
+
         private void OnEnable()
         {
             _model = new QuestMonitorModel { Search = search, OnlyActive = onlyActive };
             foreach (var state in States)
                 if ((hiddenStates & (1 << (int)state)) != 0) _model.SetShown(state, false);
             _model.Changed += ScheduleRefresh;
+            _scene = new QuestSceneModel { ShowUnwired = showUnwired };
             QuestSystemRegistry.Changed += Follow;
             EditorApplication.playModeStateChanged += OnPlayMode;
+            EditorApplication.hierarchyChanged += RequestScan;
+            EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorSceneManager.sceneClosed += OnScene;
+            EditorSceneManager.sceneSaved += OnScene;
+            EditorSceneManager.newSceneCreated += OnSceneCreated;
+            PrefabStage.prefabStageOpened += OnPrefabStage;
+            PrefabStage.prefabStageClosing += OnPrefabStage;
+            Undo.undoRedoPerformed += RequestScan;
+            ObjectChangeEvents.changesPublished += OnObjectChanges; // a reference picked in the inspector changes no hierarchy
+            QuestLocatorInvalidator.Imported += OnImported;
             Follow();
         }
 
@@ -75,6 +111,16 @@ namespace Loreman.Dialogues.Editor
         {
             QuestSystemRegistry.Changed -= Follow;
             EditorApplication.playModeStateChanged -= OnPlayMode;
+            EditorApplication.hierarchyChanged -= RequestScan;
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
+            EditorSceneManager.sceneClosed -= OnScene;
+            EditorSceneManager.sceneSaved -= OnScene;
+            EditorSceneManager.newSceneCreated -= OnSceneCreated;
+            PrefabStage.prefabStageOpened -= OnPrefabStage;
+            PrefabStage.prefabStageClosing -= OnPrefabStage;
+            Undo.undoRedoPerformed -= RequestScan;
+            ObjectChangeEvents.changesPublished -= OnObjectChanges;
+            QuestLocatorInvalidator.Imported -= OnImported;
             if (_model == null) return;
             _model.Changed -= ScheduleRefresh;
             _model.Dispose();
@@ -82,7 +128,50 @@ namespace Loreman.Dialogues.Editor
 
         private void OnPlayMode(PlayModeStateChange change)
         {
+            if (change == PlayModeStateChange.EnteredEditMode) RequestScan(); // the objects are new ones
             if (change == PlayModeStateChange.EnteredPlayMode || change == PlayModeStateChange.EnteredEditMode) Follow();
+        }
+
+        private void OnSceneOpened(Scene scene, OpenSceneMode mode) => RequestScan();
+
+        private void OnScene(Scene scene) => RequestScan();
+
+        private void OnSceneCreated(Scene scene, NewSceneSetup setup, NewSceneMode mode) => RequestScan();
+
+        private void OnPrefabStage(PrefabStage stage) => RequestScan();
+
+        private void OnObjectChanges(ref ObjectChangeEventStream stream) => RequestScan();
+
+        private void OnImported()
+        {
+            _scene.InvalidateCatalogs();
+            RequestScan();
+        }
+
+        /// <summary>Something of the open scenes may be different: they are looked through again shortly, once however often this is called.</summary>
+        internal void RequestScan()
+        {
+            if (_scene == null) return;
+            _scene.Invalidate();
+            if (!CanScan || _scanScheduled || _content == null) return;
+            _scanScheduled = true;
+            rootVisualElement.schedule.Execute(ScanNow).StartingIn(ScanDelayMs);
+        }
+
+        internal void ScanNow()
+        {
+            _scanScheduled = false;
+            if (!CanScan) return;
+            _scene.Rescan();
+            Refresh();
+        }
+
+        // the Refresh button: the assets too, in case something changed them without an import
+        private void ScanAgain()
+        {
+            QuestLocator.Invalidate();
+            _scene.InvalidateCatalogs();
+            ScanNow();
         }
 
         // at once, not with the next draw: the model has to listen before the game goes on, or the first changes are missing from the log
@@ -109,11 +198,14 @@ namespace Loreman.Dialogues.Editor
             var root = rootVisualElement;
             root.Clear();
             _scheduled = false;
+            _scanScheduled = false;
             _chainViews.Clear();
             _questViews.Clear();
             _counts.Clear();
+            _viewsOf = null;
 
-            var toolbar = new Toolbar();
+            _toolbar = new Toolbar();
+            var toolbar = _toolbar;
             _picker = new DropdownField { name = "systems", style = { flexGrow = 1, flexShrink = 1 } };
             _picker.RegisterValueChangedCallback(_ =>
             {
@@ -132,6 +224,9 @@ namespace Loreman.Dialogues.Editor
             root.Add(_message);
             _load = new Button(LoadShared) { name = "load", text = "Load Quests", tooltip = "Makes and loads the shared quest system (LoremanQuests.GetAsync()). No chain is started.", style = { alignSelf = Align.FlexStart, marginLeft = 4 } };
             root.Add(_load);
+
+            _sceneView = new QuestSceneView(sceneCollapsed, showUnwired, ScanAgain, SetShowUnwired, SelectObject);
+            root.Add(_sceneView);
 
             _content = new VisualElement { name = "content", style = { flexGrow = 1, flexShrink = 1 } };
             root.Add(_content);
@@ -198,6 +293,9 @@ namespace Loreman.Dialogues.Editor
                 _list.Clear();
             }
 
+            Display(_toolbar, playing);
+            ShowScene(status == QuestMonitorStatus.NotPlaying);
+
             var ready = status == QuestMonitorStatus.Ready;
             Display(_content, ready);
             if (ready)
@@ -206,6 +304,20 @@ namespace Loreman.Dialogues.Editor
                 ShowChains();
             }
             ShowLog(ready);
+        }
+
+        private void ShowScene(bool shown)
+        {
+            Display(_sceneView, shown);
+            if (!shown) return;
+            if (!_scene.IsCurrent && CanScan) _scene.Rescan();
+            _sceneView.Draw(_scene);
+        }
+
+        internal void SetShowUnwired(bool shown)
+        {
+            showUnwired = _scene.ShowUnwired = shown;
+            Refresh();
         }
 
         private void ShowSystems(bool playing)
@@ -236,7 +348,7 @@ namespace Loreman.Dialogues.Editor
             switch (status)
             {
                 case QuestMonitorStatus.NotPlaying:
-                    text = "Enter Play Mode to see which quests of the running game are active, completed, failed or cancelled.";
+                    text = "The quests the open scene(s) refer to. Enter Play Mode to see which quests of the running game are active, completed, failed or cancelled.";
                     break;
                 case QuestMonitorStatus.NoSystem:
                     text = "Nothing has asked for quests yet.";
@@ -384,6 +496,17 @@ namespace Loreman.Dialogues.Editor
         {
             if (_model.Current == null || !_model.Current.IsReady) return;
             Select(CatalogAssetsOf(_model.Current).Cast<Object>().ToArray(), "The catalog of these quests is not an asset of the project.");
+        }
+
+        internal void SelectObject(Component component)
+        {
+            if (component == null)
+            {
+                ShowNotification(new GUIContent("That object is gone: the scene is looked through again."));
+                RequestScan();
+                return;
+            }
+            Select(new Object[] { component.gameObject }, string.Empty);
         }
 
         private void Select(Object[] found, string none)

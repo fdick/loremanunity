@@ -166,7 +166,7 @@ public class SamplesVerifyTests
     public IEnumerator The_quest_monitor_watches_the_quest_sample_and_its_buttons_move_the_quests_on()
     {
         LoremanQuests.Release();
-        Assert.IsTrue(EditorApplication.ExecuteMenuItem("Window/Loreman/Quest Monitor"));
+        Assert.IsTrue(EditorApplication.ExecuteMenuItem("Tools/Loreman/Quest Monitor"));
         var window = Resources.FindObjectsOfTypeAll<QuestMonitorWindow>().Single();
         try
         {
@@ -175,6 +175,8 @@ public class SamplesVerifyTests
             var root = window.rootVisualElement;
             VisualElement Chain(Guid id) => root.Q("chain-" + id.ToString("D"));
             VisualElement Quest(Guid id) => root.Q("quest-" + id.ToString("D"));
+
+            Assert.AreEqual(DisplayStyle.None, root.Q("scene").style.display.value, "the list of the scene is for edit mode");
 
             // nobody has asked for quests: the window offers to load them
             Assert.AreEqual("Nothing has asked for quests yet.", root.Q<HelpBox>("message").text);

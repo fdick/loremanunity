@@ -22,4 +22,10 @@ Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests` a
 the path is in the log). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
 They also open the Quest Monitor on the running sample and press its buttons (without `-nographics` the log line `monitor drawing:` tells whether it was laid out and painted; how it looks is still to be seen by hand).
 
+## The Quest Monitor before Play Mode
+
+Copy `EditMode/` into `Assets/SamplesVerifyEdit` (with `Samples~/Quests` in `Assets/SamplesSrc` and the build synced, as above), then run
+`-batchmode -projectPath <scratch> -runTests -testPlatform EditMode -assemblyNames SamplesVerifyEdit -testResults <xml>`. It opens the window from the menu on the sample scene,
+checks what it lists with the imported catalog, presses a row, and checks that the list follows a new object, a reference picked later, undo, deleting and another scene.
+
 To check that a sample works with the new Input System only, give the scratch project `com.unity.inputsystem` and set *Active Input Handling* to *Input System Package*.
