@@ -83,6 +83,7 @@ namespace Loreman.Dialogues.Editor
             root.Add(_items);
 
             root.Add(Section("Quests in the project"));
+            root.Add(new Button(QuestMonitorWindow.Open) { text = "Quest Monitor…", tooltip = "The quests of the running game and their states (also Window → Loreman → Quest Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             _quests = new VisualElement();
             root.Add(_quests);
 

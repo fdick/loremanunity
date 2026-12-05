@@ -230,13 +230,16 @@ namespace Loreman.Quests
             foreach (var l in incoming)
             {
                 var from = states[l.From];
-                if (from == (l.When == QuestLinkWhen.Completed ? QuestState.Completed : QuestState.Failed)) satisfied++;
+                if (Satisfies(l.When, from)) satisfied++;
                 else if (from.IsFinal()) dead++;
             }
             if (chain.Data.Quests[quest].Join == QuestJoin.Any)
                 return satisfied > 0 ? Verdict.Unlock : dead == incoming.Count ? Verdict.Dead : Verdict.Wait;
             return dead > 0 ? Verdict.Dead : satisfied == incoming.Count ? Verdict.Unlock : Verdict.Wait;
         }
+
+        /// <summary>A link is satisfied once the quest it leaves has reached the outcome it waits for.</summary>
+        internal static bool Satisfies(QuestLinkWhen when, QuestState from) => from == (when == QuestLinkWhen.Completed ? QuestState.Completed : QuestState.Failed);
 
         private static bool IsDone(Chain chain, QuestState[] states)
         {

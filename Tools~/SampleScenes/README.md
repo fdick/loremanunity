@@ -20,5 +20,6 @@ quests in one sample only would be overwritten whenever another sample's copy is
 Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests` and `Samples~/Inventory` into `Assets/SamplesSrc`, sync the builds (step 3), then run
 `-batchmode -projectPath <scratch> -runTests -testPlatform PlayMode -assemblyNames SamplesVerify -testResults <xml>` (without `-nographics` it also saves a picture of the quest scene;
 the path is in the log). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
+They also open the Quest Monitor on the running sample and press its buttons (without `-nographics` the log line `monitor drawing:` tells whether it was laid out and painted; how it looks is still to be seen by hand).
 
 To check that a sample works with the new Input System only, give the scratch project `com.unity.inputsystem` and set *Active Input Handling* to *Input System Package*.

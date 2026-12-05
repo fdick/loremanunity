@@ -55,6 +55,9 @@ namespace Loreman.Quests
         /// <summary>The quest system (null until it is ready).</summary>
         public QuestSystem Quests => _attached ? _system : null;
 
+        /// <summary>The system given to <see cref="UseSystem"/> or the one attached to, ready or not; null before the shared one has arrived.</summary>
+        internal QuestSystem AssignedSystem => _system;
+
         public UnityEvent OnReady => ready;
         public UnityEvent OnChanged => changed;
         public QuestNameEvent OnQuestActivated => questActivated;

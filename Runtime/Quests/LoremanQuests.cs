@@ -58,6 +58,9 @@ namespace Loreman.Quests
             if (!ReferenceEquals(_shared, system)) _shared?.Dispose();
             _shared = system;
             _loading = null;
+#if UNITY_EDITOR
+            QuestSystemRegistry.Notify(); // which one is the shared one has changed
+#endif
         }
 
         /// <summary>Lets the shared system go, with the state of the quests (it is made again when asked for).</summary>

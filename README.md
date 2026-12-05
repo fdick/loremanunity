@@ -13,7 +13,7 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 ## The Loreman window
 
-*Tools → Loreman → Window*: the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Window* (the quests of a running game have a window of their own, the [Quest Monitor](#quest-monitor-see-the-quests-while-the-game-runs)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
@@ -140,6 +140,7 @@ quests.CompleteQuest(meet.Id);                             // false (and nothing
 quests.StateOf(meet);                                      // QuestState.Completed
 
 foreach (var quest in quests.ActiveQuests) ...             // for a quest log: quest.Name, .Description, .Chain, .IsOptional, .Successors
+quests.QuestsIn(QuestState.Completed);                     // the quests in any state; quests.ChainsIn(QuestChainState.Active) for chains
 PlayerPrefs.SetString("quests", quests.SaveToJson());      // and quests.LoadFromJson(...)
 ```
 
@@ -170,6 +171,19 @@ The calls (`StartChain`, `StartQuest`, `CompleteQuest`, `FailQuest`, `FailChain`
 Every trigger has a **command** (start a chain, start / complete / fail a quest, fail / reset a chain), **Once** (it reacts a single time; loading a save arms it again) and **Only When Active** (on by default: it reacts only while the command would change something, so a zone passed too early is not spent, and a timer runs only while its quest is active). Triggers that are set off before the quests are loaded do their work when they are. Your own trigger is a class derived from `QuestTrigger` that calls `Fire()`. A zone reacts to *entering*: something that already stands in it when the quest becomes active has to come in again.
 
 The quests live in the shared `QuestSystem` (`LoremanQuests`), not in the scene, so they carry over from scene to scene. The state machine alone is the plain C# class `QuestJournal` (no Unity inside).
+
+### Quest Monitor: see the quests while the game runs
+
+Open *Window → Loreman → Quest Monitor* (or the **Quest Monitor…** button of the Loreman window), dock it beside the Game view and press **Play**. It is a window of the editor; nothing of it is in a build of the game.
+
+- **What is shown:** every chain with its state and how many of its quests are over, and every quest with a coloured badge: *Locked*, *Available*, *Active*, *Completed*, *Failed* or *Cancelled*. *Optional* and *manual* quests are marked, and a locked quest says what it waits for (“waits for: Meet the guard (completed)”, “waits for any of: …”). Hover a name for the description.
+- **Finding:** the coloured buttons on top count the quests in each state; click one to hide or show that state. **Only active** shows just what is going on now. The search box takes words of the name of a quest or of its chain.
+- **Moving the quests on (debugging):** *Start*, *Fail* and *Reset* for a chain; *Start*, *Complete* and *Fail* for a quest. A button is enabled only while the call would change something. They act on the running game: its events are raised and its triggers and listeners react. Nothing is saved by the window.
+- **Recent changes:** the last 50 changes of states, with the time, from the moment the window began to watch. Leave it open before pressing Play to see the chains start.
+- **Which system:** the shared one (`LoremanQuests`) comes first; if the game made other `QuestSystem`s, pick from the list at the top. **Select Component** selects the Quest System component(s) of the scene that use it, **Ping Catalog** the catalog asset(s).
+- **Nothing there?** Outside Play Mode there is nothing to watch. In Play Mode, if nothing has asked for quests yet, **Load Quests** loads the shared system (no chain is started).
+
+It draws again only when a quest system reports a change, so it costs nothing while nothing happens.
 
 ## Timeline
 
@@ -229,7 +243,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
 | `Loreman.Dialogues.Timeline` | Unity, Timeline (only where `com.unity.timeline` ≥ 1.6 is installed) | `DialogueTrack`, `DialogueClip`, and `DialogueClipController` (the rules of a clip, tested with fakes) |
-| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws) |
+| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides; `QuestMonitorWindow` draws) |
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*

@@ -69,7 +69,18 @@ namespace Loreman.Quests
         public QuestSystem(QuestDatabase database)
         {
             _database = database ?? throw new ArgumentNullException(nameof(database));
+#if UNITY_EDITOR
+            QuestSystemRegistry.Add(this);
+#endif
         }
+
+#if UNITY_EDITOR
+        /// <summary>Tells the systems of a run apart in the Quest Monitor.</summary>
+        internal int RegistryNumber { get; set; }
+#endif
+
+        /// <summary>The loading, or null while nobody has called <see cref="InitializeAsync"/>.</summary>
+        internal Task Initialization => _initialization;
 
         /// <summary>A system that reads Addressables and Unity Localization (what the importer made).</summary>
         public static QuestSystem CreateDefault() => new QuestSystem(QuestDatabase.CreateDefault());
@@ -103,6 +114,22 @@ namespace Loreman.Quests
 
         private async Task InitializeCoreAsync(CancellationToken cancellationToken)
         {
+#if UNITY_EDITOR
+            try
+            {
+                await LoadQuestsAsync(cancellationToken);
+            }
+            finally
+            {
+                QuestSystemRegistry.Notify(); // loaded or not: the monitor shows it, and listens before the code that awaits goes on
+            }
+#else
+            await LoadQuestsAsync(cancellationToken);
+#endif
+        }
+
+        private async Task LoadQuestsAsync(CancellationToken cancellationToken)
+        {
             await _database.InitializeAsync(cancellationToken);
             if (_disposed) throw new OperationCanceledException("Loreman: the quest system was disposed while it was loading.");
             var journal = new QuestJournal(_database.ChainData);
@@ -120,7 +147,15 @@ namespace Loreman.Quests
         public IReadOnlyList<QuestDefinition> Quests => _database.Quests;
 
         /// <summary>The quests that are active now.</summary>
-        public IReadOnlyList<QuestDefinition> ActiveQuests => _database.Quests.Where(q => StateOf(q) == QuestState.Active).ToList();
+        public IReadOnlyList<QuestDefinition> ActiveQuests => QuestsIn(QuestState.Active);
+
+        /// <summary>The quests that are in this state now, in the order of <see cref="Quests"/> (a new list each time; empty before the quests are loaded).</summary>
+        public IReadOnlyList<QuestDefinition> QuestsIn(QuestState state) =>
+            _journal == null ? new List<QuestDefinition>() : _database.Quests.Where(q => StateOf(q) == state).ToList();
+
+        /// <summary>The chains that are in this state now, in the order of <see cref="Chains"/> (a new list each time; empty before the quests are loaded).</summary>
+        public IReadOnlyList<QuestChainDefinition> ChainsIn(QuestChainState state) =>
+            _journal == null ? new List<QuestChainDefinition>() : _database.Chains.Where(c => StateOf(c) == state).ToList();
 
         public bool TryGet(Guid questId, out QuestDefinition quest) => _database.TryGet(questId, out quest);
 
@@ -252,6 +287,9 @@ namespace Loreman.Quests
             }
             _database.TextsChanged -= OnTextsChanged;
             _database.Dispose();
+#if UNITY_EDITOR
+            QuestSystemRegistry.Remove(this);
+#endif
         }
     }
 }

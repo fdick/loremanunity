@@ -5,6 +5,7 @@
         "UnityEditor.TestRunner",
         "Loreman.Dialogues.Core",
         "Loreman.Dialogues.Runtime",
+        "Loreman.Dialogues.Editor",
         "Loreman.Dialogues.Samples.Quests",
         "Unity.Localization",
         "Unity.ResourceManager",

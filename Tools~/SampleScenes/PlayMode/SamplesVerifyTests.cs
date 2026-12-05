@@ -3,15 +3,18 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Loreman.Dialogues.Editor;
 using Loreman.Dialogues.Samples.QuestsExample;
 using Loreman.Items;
 using Loreman.Quests;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 public class GuiProbe : MonoBehaviour
@@ -147,6 +150,83 @@ public class SamplesVerifyTests
         yield return Until(() => changed > 1, 30f, "back");
         Assert.AreEqual("Meet the guard", quests.Get(Meet).Name);
         Debug.Log("OnGUI calls: " + probe.Calls);
+    }
+
+    private static void Press(Button button)
+    {
+        Assert.IsTrue(button.enabledInHierarchy, button.name + " is enabled");
+        using (var press = NavigationSubmitEvent.GetPooled())
+        {
+            press.target = button;
+            button.SendEvent(press);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator The_quest_monitor_watches_the_quest_sample_and_its_buttons_move_the_quests_on()
+    {
+        LoremanQuests.Release();
+        Assert.IsTrue(EditorApplication.ExecuteMenuItem("Window/Loreman/Quest Monitor"));
+        var window = Resources.FindObjectsOfTypeAll<QuestMonitorWindow>().Single();
+        try
+        {
+            yield return null;
+            yield return null;
+            var root = window.rootVisualElement;
+            VisualElement Chain(Guid id) => root.Q("chain-" + id.ToString("D"));
+            VisualElement Quest(Guid id) => root.Q("quest-" + id.ToString("D"));
+
+            // nobody has asked for quests: the window offers to load them
+            Assert.AreEqual("Nothing has asked for quests yet.", root.Q<HelpBox>("message").text);
+            Press(root.Q<Button>("load"));
+            yield return Until(() => Chain(Main) != null, 60f, "the monitor lists the loaded quests");
+            Assert.AreEqual("Locked", Quest(Meet).Q<Label>("state").text);
+            LoremanQuests.Release();
+            yield return Until(() => root.Q<HelpBox>("message").text == "Nothing has asked for quests yet.", 5f, "the released system leaves the monitor");
+
+            // the sample: the monitor listens from the start, so the chain the scene starts is in its log
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/SamplesSrc/Quests/Quests.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            var component = Object.FindFirstObjectByType<QuestSystemComponent>();
+            Object.FindFirstObjectByType<QuestWalker>().IsStopped = true;
+            yield return Until(() => component.IsReady, 60f, "the quests load");
+            var quests = component.Quests;
+            yield return Until(() => Quest(Meet) != null && Quest(Meet).Q<Label>("state").text == "Active", 5f, "the first quest is shown active");
+            var log = root.Q<Label>("log-text");
+            yield return Until(() => log.text.Contains("NotStarted \u2192 Active"), 5f, "the start of the chain is in the log: " + log.text);
+            Debug.Log("monitor log:\n" + log.text);
+
+            // a button of the window moves the game on, and the window follows
+            Press(Quest(Meet).Q<Button>("complete"));
+            Assert.AreEqual(QuestState.Completed, quests.StateOf(Meet));
+            yield return Until(() => Quest(Meet).Q<Label>("state").text == "Completed", 5f, "the window is drawn again");
+            Assert.IsFalse(Quest(Meet).Q<Button>("complete").enabledSelf);
+            Assert.AreEqual("Active", Quest(Market).Q<Label>("state").text);
+            StringAssert.StartsWith("waits for: ", Quest(Gate).Q<Label>("waiting").text);
+
+            // changes made by the game are followed too
+            quests.ResetChain(Main);
+            yield return Until(() => Quest(Meet).Q<Label>("state").text == "Locked", 5f, "a reset by the game is shown");
+            Press(Chain(Main).Q<Button>("start"));
+            yield return Until(() => Quest(Meet).Q<Label>("state").text == "Active", 5f, "started by the button of the chain");
+            Press(Chain(Main).Q<Button>("fail"));
+            yield return Until(() => Quest(Meet).Q<Label>("state").text == "Cancelled", 5f, "failed by the button of the chain");
+            Press(Chain(Main).Q<Button>("reset"));
+
+            // was it laid out and painted? (told, not required: a machine without a display may not do either)
+            var painted = 0;
+            yield return Until(() => Quest(Meet).Q<Label>("state").text == "Locked", 5f, "reset by the button of the chain");
+            var badge = Quest(Meet).Q<Label>("state");
+            badge.generateVisualContent += _ => painted++;
+            badge.MarkDirtyRepaint();
+            window.Repaint();
+            for (var i = 0; i < 30; i++) yield return null;
+            Debug.Log("monitor drawing: panel " + (root.panel != null) + ", window " + root.worldBound + ", badge " + badge.worldBound + ", painted " + painted
+                      + ", graphics " + SystemInfo.graphicsDeviceType);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [UnityTest]

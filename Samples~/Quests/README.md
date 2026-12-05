@@ -9,6 +9,8 @@ A little town whose quests move on as somebody walks through it. **Self-containe
 3. Now press **Restart**, and play: **Deliver the letter** before the time runs out (then the post office pays), and **Feed the cat** while the walker is by the cat (an optional quest with a manual start: it is cancelled if the gate opens first). **Stop** holds the walker.
 4. **Save** and **Load** keep the quests in `PlayerPrefs`; the language buttons change every name and description. Yellow balls mark the places of active quests.
 
+To see every state while it plays, open *Window → Loreman → Quest Monitor*: it lists the quests of both chains, says what the locked ones wait for, and has buttons to move them on.
+
 How it is built (look at the objects of the scene):
 
 | Object | Components |

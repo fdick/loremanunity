@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+- **Quest Monitor** (*Window → Loreman → Quest Monitor*, or the button in the Loreman window): an editor window that shows, in Play Mode, which quests are locked, available, active, completed, failed or cancelled.
+  - Quests grouped by chain, each with a coloured state, *optional* / *manual* marks and, when locked, what it waits for.
+  - Counts per state that switch the states on and off, a search by name, *Only active*, and a log of the last 50 changes with their time.
+  - Debug buttons: *Start / Fail / Reset* a chain, *Start / Complete / Fail* a quest, enabled only while the call would change something.
+  - Shows the shared quest system and any other that is alive (a list to pick from), selects the `QuestSystemComponent` or the catalog asset, and offers to load the shared system when nothing has asked for it.
+  - Editor only: nothing of it is in a player build.
+- `QuestSystem.QuestsIn(QuestState)` and `QuestSystem.ChainsIn(QuestChainState)`.
+
 ## 0.9.0
 
 - **Quests.** The package reads the quest chains of a `.lorebuild` (`quests/quests.bin`) and runs them:
