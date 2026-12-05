@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.2
+
+- **The Loreman window shows every setting.** The voice-over settings (*Optimize Voice Overs*, *Voice Quality*, *Force Mono*, *Stream Larger Than KB*), the Addressables group of the items and *Compress Item Icons* were only on the settings asset. They are in the window now, with the same tooltips; changes are saved and can be undone.
+- The settings are grouped the same way in the window and in the inspector: *General*, *Dialogues & voice-overs*, *Items*, *Quests*, *Languages* (*Create Missing Locales* is under *Languages* now). Saved settings are not affected.
+- **An empty Addressables group of the items is reported** as an error, like the other groups, and stops the sync.
+
 ## 0.11.1
 
 - **Removed** the menu item *Tools → Loreman → Settings*: it opened the same window as *Tools → Loreman → Window*, where the settings are the *Settings* section. *Select Settings Asset* stays and shows the asset with all the settings.

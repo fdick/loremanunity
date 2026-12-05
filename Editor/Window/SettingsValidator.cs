@@ -45,6 +45,8 @@ namespace Loreman.Dialogues.Editor
 
             if (string.IsNullOrWhiteSpace(settings.addressablesGroup))
                 issues.Add(new SettingsIssue(IssueSeverity.Error, nameof(LoremanSettings.addressablesGroup), "The Addressables group needs a name."));
+            if (string.IsNullOrWhiteSpace(settings.itemsAddressablesGroup))
+                issues.Add(new SettingsIssue(IssueSeverity.Error, nameof(LoremanSettings.itemsAddressablesGroup), "The Addressables group of the items needs a name."));
             if (string.IsNullOrWhiteSpace(settings.questsAddressablesGroup))
                 issues.Add(new SettingsIssue(IssueSeverity.Error, nameof(LoremanSettings.questsAddressablesGroup), "The Addressables group of the quests needs a name."));
 

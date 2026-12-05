@@ -13,13 +13,13 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 ## The Loreman window
 
-*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), the settings of the importer with problems said as you type (output folder, Addressables group, one bundle per dialogue, creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), all the settings of the importer with problems said as you type (*General*: output folder; *Dialogues & voice-overs*: Addressables group, one bundle per dialogue, how the recordings are imported; *Items*: Addressables group, compressing the pictures; *Quests*: Addressables group; *Languages*: creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
 1. In Loreman, on the project list, press the hammer on the project (or right click → *Build for the game*). A `my-game.lorebuild` file is saved.
 2. Put it anywhere under `Assets/` of the Unity project (or use the window above). Replacing it later is enough: **it is synced when it is imported**, and again after a recompile if the project is not at a build yet (or use *Tools → Loreman → Sync All Builds*). The first sync also makes the *Localization Settings* asset when the project has none.
-3. The importer makes, in `Assets/Loreman/Generated` (settings: *Tools → Loreman → Window*, section *Settings*; the asset with all of them: *Tools → Loreman → Select Settings Asset*), only what changed:
+3. The importer makes, in `Assets/Loreman/Generated` (settings: *Tools → Loreman → Window*, section *Settings*; the same ones are on the asset, *Tools → Loreman → Select Settings Asset*), only what changed:
    - `Catalogs/{project}.asset` — the small list of dialogues, speakers and languages of **one Loreman project** (Addressable `loreman/catalog/{project}`, label `loreman.catalog`). Every build has a catalog of its own, so **builds of different projects live side by side** (your game's build and the samples' demo build, say); syncing one never touches the other. Two files of the same project replace each other;
    - `Dialogues/{id}.asset` — one graph per dialogue (Addressable `loreman/dialogues/{id}`, a bundle of its own);
    - one Unity Localization **string table per dialogue** (`LoremanDialogue_{id}`) and one for the speakers (`LoremanSpeakers`), with the Unity locales the project lacks;
@@ -218,7 +218,7 @@ A choice always waits for the player. Leaving the clip or stopping the timeline 
 
 ## Size
 
-A `.lorebuild` is a transport file: the voice-overs go into it as they were uploaded to Loreman (an mp3 is already compressed, so zipping does not help), so a project with a few long recordings gives a big file. **The game is smaller:** when the importer imports a recording it sets Unity's audio import settings for speech (*Tools → Loreman → Select Settings Asset*, section Voice-overs; applied once per recording, and a change you make to a clip's own import settings afterwards is kept):
+A `.lorebuild` is a transport file: the voice-overs go into it as they were uploaded to Loreman (an mp3 is already compressed, so zipping does not help), so a project with a few long recordings gives a big file. **The game is smaller:** when the importer imports a recording it sets Unity's audio import settings for speech (*Tools → Loreman → Window*, section *Settings → Dialogues & voice-overs*; applied once per recording, and a change you make to a clip's own import settings afterwards is kept):
 
 | | Unity's defaults | Loreman (default settings) |
 |---|---|---|

@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Loreman.Dialogues.Editor;
 
@@ -61,6 +64,13 @@ namespace Loreman.Dialogues.Tests
         {
             _settings.addressablesGroup = " ";
             Assert.AreEqual(nameof(LoremanSettings.addressablesGroup), Errors(SettingsValidator.Validate(_settings)).Single().Field);
+        }
+
+        [Test]
+        public void The_addressables_group_of_the_items_needs_a_name()
+        {
+            _settings.itemsAddressablesGroup = "  ";
+            Assert.AreEqual(nameof(LoremanSettings.itemsAddressablesGroup), Errors(SettingsValidator.Validate(_settings)).Single().Field);
         }
 
         [Test]
@@ -226,6 +236,47 @@ namespace Loreman.Dialogues.Tests
             {
                 UnityEngine.Object.DestroyImmediate(window);
             }
+        }
+
+        [Test]
+        public void The_window_has_a_bound_field_for_every_setting_so_a_new_one_cannot_be_forgotten()
+        {
+            // what Unity serializes and the inspector shows: [HideInInspector] and fields that are not serialized are left out
+            var settings = new List<string>();
+            var property = new SerializedObject(_settings).GetIterator();
+            for (var first = true; property.NextVisible(first); first = false)
+                if (property.propertyPath != "m_Script") settings.Add(property.propertyPath);
+
+            var window = ShowWindow(); // a field is filled by the binding only once it is in a window
+            try
+            {
+                var fields = window.rootVisualElement.Q(LoremanWindow.SettingsBox).Query<PropertyField>().ToList();
+                CollectionAssert.IsEmpty(settings.Except(fields.Select(f => f.bindingPath)).ToList(), "settings without a field in the window");
+                foreach (var field in fields)
+                    Assert.Greater(field.childCount, 0, field.bindingPath + " is not bound");
+            }
+            finally
+            {
+                CloseWindow(window);
+            }
+        }
+
+        private static LoremanWindow ShowWindow()
+        {
+            var window = ScriptableObject.CreateInstance<LoremanWindow>();
+            var ignored = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true; // without a graphics device (-nographics) Unity logs an error, the window still gets its panel
+            window.Show();
+            LogAssert.ignoreFailingMessages = ignored;
+            return window;
+        }
+
+        private static void CloseWindow(LoremanWindow window)
+        {
+            var ignored = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true;
+            window.Close();
+            LogAssert.ignoreFailingMessages = ignored;
         }
     }
 }

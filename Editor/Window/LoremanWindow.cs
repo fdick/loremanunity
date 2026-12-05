@@ -99,22 +99,33 @@ namespace Loreman.Dialogues.Editor
 
         // ── the settings ──
 
+        internal const string SettingsBox = "loreman-settings";
+
+        // Every setting, in the order of LoremanSettings: the headers and tooltips come from the attributes there, as in the inspector.
         private VisualElement SettingsFields()
         {
-            var box = new VisualElement();
+            var box = new VisualElement { name = SettingsBox };
             var folder = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            var folderField = new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.outputFolder)));
+            var folderField = Field(nameof(LoremanSettings.outputFolder));
             folderField.style.flexGrow = 1;
             folder.Add(folderField);
             folder.Add(new Button(ChooseFolder) { text = "Choose…", style = { height = 20, alignSelf = Align.FlexEnd } });
             box.Add(folder);
-            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.addressablesGroup))));
-            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.packDialoguesSeparately))));
-            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.questsAddressablesGroup))));
-            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.createMissingLocales))));
-            box.Add(new PropertyField(_settingsObject.FindProperty(nameof(LoremanSettings.localeOverrides))));
+            box.Add(Field(nameof(LoremanSettings.addressablesGroup)));
+            box.Add(Field(nameof(LoremanSettings.packDialoguesSeparately)));
+            box.Add(Field(nameof(LoremanSettings.optimizeVoiceOvers)));
+            box.Add(Field(nameof(LoremanSettings.voiceQuality)));
+            box.Add(Field(nameof(LoremanSettings.forceMono)));
+            box.Add(Field(nameof(LoremanSettings.streamLargerThanKB)));
+            box.Add(Field(nameof(LoremanSettings.itemsAddressablesGroup)));
+            box.Add(Field(nameof(LoremanSettings.compressItemIcons)));
+            box.Add(Field(nameof(LoremanSettings.questsAddressablesGroup)));
+            box.Add(Field(nameof(LoremanSettings.createMissingLocales)));
+            box.Add(Field(nameof(LoremanSettings.localeOverrides)));
             return box;
         }
+
+        private PropertyField Field(string name) => new PropertyField(_settingsObject.FindProperty(name));
 
         private void ChooseFolder()
         {

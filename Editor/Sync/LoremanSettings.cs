@@ -16,37 +16,25 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; find it with Tools → Loreman → Select Settings Asset
-    /// (the main settings are also in Tools → Loreman → Window, section Settings).
+    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; edit it in Tools → Loreman → Window, section Settings,
+    /// or find it with Tools → Loreman → Select Settings Asset.
     /// </summary>
     public sealed class LoremanSettings : ScriptableObject
     {
         public const string DefaultPath = "Assets/Loreman/LoremanSettings.asset";
 
+        // The window shows the fields in this order under these headers, as the inspector does. A new field needs a PropertyField in LoremanWindow (a test checks it).
+        [Header("General")]
         [Tooltip("Where the importer puts the dialogues, the catalog and the string tables it makes. Do not edit these by hand: they are remade from the build.")]
         public string outputFolder = "Assets/Loreman/Generated";
 
+        [Header("Dialogues & voice-overs")]
         [Tooltip("The Addressables group of the dialogues and the catalog.")]
         public string addressablesGroup = "Loreman";
 
         [Tooltip("Every dialogue in a bundle of its own, so loading one dialogue loads only that one. Turn it off to keep them all in one bundle.")]
         public bool packDialoguesSeparately = true;
 
-        [Tooltip("Make the Unity locales that the build has languages for and the project does not. Turn it off to fail instead.")]
-        public bool createMissingLocales = true;
-
-        [Header("Items")]
-        [Tooltip("The Addressables group of the item catalogs and their pictures (all in one bundle: the items are small and are listed at once).")]
-        public string itemsAddressablesGroup = "Loreman Items";
-
-        [Tooltip("Compress the pictures of the items (smaller, fine for most art). Turn it off for pixel art that must stay crisp. Applied once, when a picture is first imported.")]
-        public bool compressItemIcons = true;
-
-        [Header("Quests")]
-        [Tooltip("The Addressables group of the quest catalogs.")]
-        public string questsAddressablesGroup = "Loreman Quests";
-
-        [Header("Voice-overs")]
         [Tooltip("Import the recordings as compact game audio: Vorbis, mono, long ones streamed. Without it Unity keeps its defaults, which are meant for music and sound effects. Applied once, when a recording is first imported; change a clip's own import settings afterwards and they are kept.")]
         public bool optimizeVoiceOvers = true;
 
@@ -60,7 +48,21 @@ namespace Loreman.Dialogues.Editor
         [Tooltip("A recording bigger than this (KB, as it came from Loreman) is streamed from disk when played instead of being kept in memory.")]
         public int streamLargerThanKB = 500;
 
+        [Header("Items")]
+        [Tooltip("The Addressables group of the item catalogs and their pictures (all in one bundle: the items are small and are listed at once).")]
+        public string itemsAddressablesGroup = "Loreman Items";
+
+        [Tooltip("Compress the pictures of the items (smaller, fine for most art). Turn it off for pixel art that must stay crisp. Applied once, when a picture is first imported.")]
+        public bool compressItemIcons = true;
+
+        [Header("Quests")]
+        [Tooltip("The Addressables group of the quest catalogs.")]
+        public string questsAddressablesGroup = "Loreman Quests";
+
         [Header("Languages")]
+        [Tooltip("Make the Unity locales that the build has languages for and the project does not. Turn it off to fail instead.")]
+        public bool createMissingLocales = true;
+
         [Tooltip("Languages whose Unity locale code is not the obvious one.")]
         public List<LocaleOverride> localeOverrides = new List<LocaleOverride>();
 
