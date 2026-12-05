@@ -16,7 +16,8 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; find it with Tools → Loreman → Settings.
+    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; find it with Tools → Loreman → Select Settings Asset
+    /// (the main settings are also in Tools → Loreman → Window, section Settings).
     /// </summary>
     public sealed class LoremanSettings : ScriptableObject
     {

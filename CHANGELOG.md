@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- **Removed** the menu item *Tools → Loreman → Settings*: it opened the same window as *Tools → Loreman → Window*, where the settings are the *Settings* section. *Select Settings Asset* stays and shows the asset with all the settings.
+
 ## 0.11.0
 
 - **The Quest Monitor shows the quests of the open scenes before Play Mode.** Chain by chain and quest by quest: the objects that refer to it, the component, what it does (*completes on zone enter*, *starts chain*, *listens*, ...), *once* / *only when active* / *inactive object* / *disabled*; a click selects and pings the object.

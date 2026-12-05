@@ -87,10 +87,7 @@ namespace Loreman.Dialogues.Editor
             foreach (var path in LoreBuildSync.FindBuilds()) LoreBuildSync.SyncAsset(path, true);
         }
 
-        [MenuItem("Tools/Loreman/Settings", false, 1040)]
-        private static void OpenSettings() => LoremanWindow.Open();
-
-        [MenuItem("Tools/Loreman/Select Settings Asset", false, 1041)]
+        [MenuItem("Tools/Loreman/Select Settings Asset", false, 1040)]
         private static void SelectSettingsAsset()
         {
             var settings = LoremanSettings.GetOrCreate();
