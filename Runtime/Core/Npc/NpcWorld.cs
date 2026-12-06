@@ -88,8 +88,11 @@ namespace Loreman.Npc
         private readonly Dictionary<Guid, ActionPool> _pools = new Dictionary<Guid, ActionPool>();
         private readonly Dictionary<long, int> _sharedKeys = new Dictionary<long, int>();
         private readonly List<NpcValue> _shared = new List<NpcValue>();
+        private readonly List<long> _sharedKeyOf = new List<long>();
+        private readonly List<string> _sharedNames = new List<string>();
         private readonly Stack<NpcValue[]> _payloads = new Stack<NpcValue[]>();
         private ulong _spawned;
+        private long _orderSequence;
         private bool _ticking;
         private bool _removed;
 
@@ -148,7 +151,8 @@ namespace Loreman.Npc
                 foreach (var pair in spawn.ByHandle) instance.Set(pair.Key, pair.Value);
             }
             _instances.Add(instance);
-            Enroll(instance, (long)number, spawn?.TickClass ?? NpcTickClass.Active);
+            Enroll(instance, ++_orderSequence, spawn?.TickClass ?? NpcTickClass.Active); // (the place in the order: apart from the number of the id and the seed, which a load leaves alone)
+            if (_pending.Count > 0) RestorePending(instance); // a load kept a record for this id: it is given back now
             return instance;
         }
 
@@ -331,6 +335,9 @@ namespace Loreman.Npc
             }
             _sharedKeys[key] = _shared.Count;
             _shared.Add(initial);
+            _sharedKeyOf.Add(key);
+            _sharedNames.Add(name);
+            if (_pendingShared.Count > 0) TakePendingShared(key, _shared.Count - 1); // a load kept a value for a variable no brain had yet
             return _shared.Count - 1;
         }
 

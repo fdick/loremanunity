@@ -36,6 +36,8 @@ namespace Loreman.Npc
 
         private readonly Dictionary<Guid, int> _events = new Dictionary<Guid, int>();
         private readonly Dictionary<long, int> _variableKeys = new Dictionary<long, int>();
+        private readonly Dictionary<long, int> _stateKeys = new Dictionary<long, int>();
+        private readonly Dictionary<long, int> _transitionKeys = new Dictionary<long, int>();
         private readonly Dictionary<string, int> _statePaths = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _stateNames = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _variablePaths = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -79,8 +81,10 @@ namespace Loreman.Npc
                 if (v.Scope == NpcScope.Local && !v.Keep) Add(resets, v.Owner, v.Index);
             }
 
+            foreach (var s in States) _stateKeys[s.Key] = s.Index;
             foreach (var t in Transitions)
             {
+                _transitionKeys[t.Key] = t.Index;
                 t.CanKeep = t.Kind == NpcTransitionKind.Global && t.EventIndex < 0 && !t.Has(NpcTransitionFlags.Reenter) && !Passes(t);
                 if (t.Cooldown > 0)
                 {
@@ -138,6 +142,12 @@ namespace Loreman.Npc
         public int FindVariable(string pathOrName) => Find(_variablePaths, _variableNames, pathOrName);
 
         public int FindVariable(long key) => _variableKeys.TryGetValue(key, out var index) ? index : -1;
+
+        /// <summary>A state by its stable key (<see cref="BrainState.Key"/>: what a save names it by); -1 when this program has none.</summary>
+        public int FindStateByKey(long key) => _stateKeys.TryGetValue(key, out var index) ? index : -1;
+
+        /// <summary>A transition by its stable key (<see cref="BrainTransition.Key"/>); -1 when this program has none.</summary>
+        public int FindTransitionByKey(long key) => _transitionKeys.TryGetValue(key, out var index) ? index : -1;
 
         internal int FindEvent(Guid id) => _events.TryGetValue(id, out var index) ? index : -1;
 

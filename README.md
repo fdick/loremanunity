@@ -202,7 +202,7 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
-NPCs are put in a scene with the **`NPC Brain`** component ([NPCs in a scene](#npcs-in-a-scene)); a scheduler ticks far NPCs less often. Saving is **not there yet**, and the API may change until it is.
+NPCs are put in a scene with the **`NPC Brain`** component ([NPCs in a scene](#npcs-in-a-scene)); a scheduler ticks far NPCs less often; a world of NPCs can be **saved and loaded into a newer build** of the game ([Saving NPCs](#saving-npcs)). The API may still change.
 
 ```csharp
 using Loreman.Npc;
@@ -396,7 +396,7 @@ An NPC of Loreman is an object with an **`NPC Brain`**. The steps, from a build 
 
 | Component | What it does |
 |---|---|
-| `NpcBrain` | The NPC (`NpcReference` with a search box), its **instance id** (made by the editor, kept in the scene so that a saved game finds the NPC again; a copy of the object gets a new one), the **start class**, **parameter overrides** (a value for a parameter of the brain, instead of the one in Loreman), **marker bindings**, the events `OnSpawned` and `OnStateEntered(path)`. `Send("Alarm")` (works from a UnityEvent), `Send(NpcEvent)`, `Send(new AlarmEvent(true))`; `Instance`, `World`, `Definition`, `Spawned`, `Despawned`, `Attach`, `Detach` for code. It has no `Update` |
+| `NpcBrain` | The NPC (`NpcReference` with a search box), its **instance id** (made by the editor, kept in the scene so that a saved game finds the NPC again; a copy of the object gets a new one), the **start class**, **parameter overrides** (a value for a parameter of the brain, instead of the one in Loreman), **marker bindings**, the events `OnSpawned` and `OnStateEntered(path)`. `Send("Alarm")` (works from a UnityEvent), `Send(NpcEvent)`, `Send(new AlarmEvent(true))`; `Instance`, `World`, `Definition`, `Spawned`, `Despawned`, `Restored` (it was given a saved state), `LastRestore`, `KeepStateWhenDisabled`, `Attach`, `Detach` for code. It has no `Update` |
 | `NpcMarker` | An object that is a marker of Loreman for every NPC (`NpcMarkerReference`: a list of the markers of the project) |
 | `TransformMovement` | The simplest body (`IMovement`): slides the transform to a marker, an object or a point; switches its `Update` off when it has arrived. For a NavMeshAgent or an animator write another `IMovement`; the brain finds the first one on its object or below it (or give one with `brain.Movement = ...`) |
 | `NpcQuestAdapter` | Passes every change of a quest (`QuestSystemComponent` of the scene, or the shared system) to the NPCs as the built-in event `QuestChanged` (`quest`, `state`) |
@@ -427,6 +427,45 @@ Every instance has a **tick class**; `world.Schedule` sets the rates and the bud
 - A tick, with all of it (every class, a policy, a budget, sleepers), allocates nothing.
 
 An NPC whose body moves by itself (`TransformMovement` moves every frame) but is ticked rarely notices that it has arrived only at its next tick: give such NPCs a class that fits (Far is for NPCs whose body is off the screen). **A body that moves by itself must estimate its arrival for the NPCs that sleep** (`INpcMovementEstimate.SecondsLeft`): `TransformMovement` does, except while it follows an object that moves; without it nothing wakes an Asleep NPC to see that the body has arrived.
+
+### Saving NPCs
+
+The state of the NPCs is a plain serializable class, `NpcWorldSave` (like `QuestSave`), made by `world.Save()` and given back by `world.Load(save)`; `NpcWorlds` has the same for the default world. Where the text is kept is up to the game:
+
+```csharp
+// saving: the NPCs of the default world, as JSON (JsonUtility)
+File.WriteAllText(path, NpcWorlds.SaveToJson());                         // or PlayerPrefs.SetString("npcs", ...); or world.Save().ToJson()
+
+// loading, in the newer build of the game, at any time: before the scene is loaded or after, once the world exists
+await NpcWorlds.GetAsync();                                              // the default world (or give your own: NpcWorlds.LoadFromJson(text, world))
+NpcRestoreReport report = NpcWorlds.LoadFromJson(File.ReadAllText(path), database: await LoremanNpcs.GetAsync());
+if (report.HasResets) Debug.Log(report.Summary());                       // what did not fit this build, and why
+```
+
+A save holds, **for each NPC** (`NpcInstanceSave`): its instance id (`NpcBrain` instance id; `NpcInstance.Id`), the id of the NPC in Loreman, the active states as a list of frames (state **keys**, from the leaf up to the brain, the branches of a parallel, and the states each interrupt put aside), how long each state has been active, what the actions wrote (`NpcAction.Save`), the memory (local and NPC variables, with their types), the counters of fires, the cooldowns that are still running, the places of the composites that resume, the interrupts that wait for their “Back” (up to 4), the events that wait in the queue (with how long they have been there, so the rest of `keepFor` is known), the state of the random generator, the tick class and when the next tick was due. **Shared** memory is kept for the world. All time in it is **relative** (how long ago, how long still), so a world with another clock can load it. Parameters are not saved: they come from the build and from the scene, so a changed default reaches a loaded NPC. The format has a version number (`NpcWorldSave.CurrentVersion`).
+
+**Who gets a record.** `world.Load` gives each record to the instance that has the same id and the same NPC. A record for an NPC that is **not in the world** is not thrown away: it is kept, told in the report (`Orphaned`, or `NpcRemoved` when you give the `database` and the build does not have the NPC any more), written again by the next `world.Save()` (also a record that was kept because the id is another NPC now), and given to the NPC **when it is spawned** (an `NpcBrain` with that instance id does, when its object starts: `brain.Restored`, `brain.LastRestore`; `world.Restored` is raised for an NPC that lives when a load gives it its record, too). **A load replaces** what an earlier load kept (the records and the shared values that waited): load slot B after slot A and the NPCs of A are not in the world. Calling `NpcWorlds.Load` before a default world exists gives a report (`NoWorld`) and loads nothing: `await NpcWorlds.GetAsync()` first. So a far NPC that has no `GameObject`, or a scene that loads later, loses nothing. `world.DropPending(id)` forgets a record for good. The id of an instance must be the same in the next run: `NpcBrain` keeps it in the scene; for NPCs you spawn in code give `NpcSpawn.Id`.
+
+**A new build.** The keys of states, transitions and variables are made of ids in Loreman, so an edit that keeps an id keeps the save working (also when an NPC overrides a state or goes back to the base: the key is the same). What the build changed is told by the report, one entry for each, with a reason (`NpcRestoreReason`) and a message; the world logs it in a few lines:
+
+| In the new build | When loading |
+|---|---|
+| the NPC is gone | the record is returned as an orphan and written again by the next save |
+| a variable is new / gone / has another type | it starts with its default / its value is dropped / `Int`, `Float` and `Duration` are converted, any other change gives the default |
+| the active leaf is there (also when it was moved inside the brain) | the ancestors are the ones of the **new** graph; the action gets `OnEnter` with `ctx.IsRestore` and then `Load` |
+| the leaf is gone, or disabled for an heir | the nearest state of the saved path that is left, from its start; none: the brain starts from its start |
+| the state was overridden or returned to the base (same key) | the path is restored; if its action is another one, the data is not given and the action starts again (as for a new entry) |
+| the signature of the action changed | the same: no data, the action starts again |
+| a transition was removed | its counter and cooldown are dropped |
+| an interrupt cannot be put back | it is dropped, and all that were pushed after it |
+
+**The actions.** `NpcAction.Save(writer)` writes what the action needs to go on (a counter, a target; up to 16 KB; `writer.Write(NpcValue)` takes a number, a text, an id, a position; an object of the game goes through the `INpcEntityResolver`), and `NpcAction.Load(reader)` reads it in the same order (`reader.TryRead`, `TryReadInt`, `TryReadFloat`, `TryReadText`, `TryReadBool`). When a saved state is given back, **`OnEnter` is called with `ctx.IsRestore == true`** (set the action up as it is when it runs; do not start what only a new entry does), and then `Load`. Real numbers keep the precision of the memory (a `Float` that was added to is a double; write one with `NpcValue.Float(double)`, read it with `TryReadDouble`; a save of floats from before is read too). `Wait` saves its elapsed time; `MoveTo` is asked for again. In a save an action's data is binary inside the text (base 64). `StateEntered` is not raised for a restored state. `OnSuspend` is called for what an interrupt had put aside.
+
+**Objects of the game** (`NpcValueType.Entity`: the target an NPC follows, the player) are saved as ids by your `INpcEntityResolver` (`world.EntityResolver`, or the argument of `Save` / `Load`): `TryGetId(object, out id)` and `Resolve(id)`. Without one they are restored **empty**, and the report says so (`EntityUnresolved`).
+
+**A damaged file never throws.** `NpcSaveJson.FromJson` gives `null` for text that is no save (or longer than `NpcSaveLimits.JsonChars`); a save of a version this package does not know, negative counts, NaN, huge lists (cut to `NpcSaveLimits`), two records with one id, states that do not fit together: each gives a report and nothing worse, and nothing is allocated for what the limits do not allow. A ticking world allocates nothing after a load either.
+
+What is not saved: the movements of the bodies (an NPC that was walking asks its `IMovement` again) and the objects of the scene. An NPC that was taken out of the world loses its state, unless its `NpcBrain` has **Keep State When Disabled** (`brain.KeepStateWhenDisabled`, off by default): disabling or destroying the object then keeps the state as a record that waits in the world (`world.Park(instance)` does it for an instance you remove yourself), a save writes it and spawning the NPC again gives it back, which is what a streamed scene or a pool wants. It is not kept while the application quits or the world ticks. `Save` and `Load` throw when they are called from an action (the world is being ticked, saved or loaded: an action's `OnEnter(Restore)`, `Load`, `Save` and `OnExit` too); a record is given to an NPC that is spawned from an action all the same.
 
 ## Timeline
 

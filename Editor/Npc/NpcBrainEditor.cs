@@ -19,6 +19,7 @@ namespace Loreman.Dialogues.Editor
 
         private SerializedProperty _npc;
         private SerializedProperty _tickClass;
+        private SerializedProperty _keepState;
         private SerializedProperty _onSpawned;
         private SerializedProperty _onStateEntered;
         private NpcBrainInspection _inspection;
@@ -34,6 +35,7 @@ namespace Loreman.Dialogues.Editor
         {
             _npc = serializedObject.FindProperty("npc");
             _tickClass = serializedObject.FindProperty("tickClass");
+            _keepState = serializedObject.FindProperty("keepStateWhenDisabled");
             _onSpawned = serializedObject.FindProperty("onSpawned");
             _onStateEntered = serializedObject.FindProperty("onStateEntered");
             _lookedAt = -10;
@@ -59,6 +61,7 @@ namespace Loreman.Dialogues.Editor
             EditorGUILayout.PropertyField(_npc);
             DrawInstanceId(brain);
             DrawTickClass(brain);
+            EditorGUILayout.PropertyField(_keepState);
             serializedObject.ApplyModifiedProperties();
 
             if (_inspection.Found != null)

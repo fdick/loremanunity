@@ -790,10 +790,12 @@ namespace Loreman.Npc
             _context.State = state;
             _context.TimeInState = (float)(World.Now - _frames[i].EnteredAt);
             _context.Outcome = -1;
+            _context.EnterReason = NpcEnterReason.Entered; // only the call of OnEnter that a load makes says otherwise
             return _context;
         }
 
-        private void StartAction(int i, BrainState state)
+        /// <param name="restored">Given by a load: <c>OnEnter</c> is told so, and when it leaves the action running the reader is given to <c>Load</c> (null: there is no data to give).</param>
+        private void StartAction(int i, BrainState state, bool restore = false, NpcStateReader restored = null)
         {
             var pool = _binding.Actions[state.ActionIndex];
             NpcAction action = null;
@@ -818,11 +820,23 @@ namespace Loreman.Npc
             try
             {
                 var context = Context(i, state);
+                if (restore) context.EnterReason = NpcEnterReason.Restore;
                 Report(i, action.OnEnter(context));
+                context.EnterReason = NpcEnterReason.Entered;
             }
             catch (Exception e)
             {
                 Broken(i, state, "OnEnter", e);
+                return;
+            }
+            if (restored == null || _frames[i].Finished) return;
+            try
+            {
+                action.Load(restored);
+            }
+            catch (Exception e)
+            {
+                Broken(i, state, "Load", e);
             }
         }
 

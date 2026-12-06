@@ -89,6 +89,10 @@ namespace Loreman.Npc
         public static NpcValue Int(int value) => new NpcValue(NpcValueType.Int, value);
         public static NpcValue Float(float value) => new NpcValue(NpcValueType.Float, BitConverter.DoubleToInt64Bits(value));
         public static NpcValue Duration(float seconds) => new NpcValue(NpcValueType.Duration, BitConverter.DoubleToInt64Bits(seconds));
+
+        /// <summary>A Float with the precision the memory keeps (a variable that was added to is a double: a save gives it back as one).</summary>
+        public static NpcValue Float(double value) => new NpcValue(NpcValueType.Float, BitConverter.DoubleToInt64Bits(value));
+        public static NpcValue Duration(double seconds) => new NpcValue(NpcValueType.Duration, BitConverter.DoubleToInt64Bits(seconds));
         public static NpcValue Text(string value) => new NpcValue(NpcValueType.Text, 0, default, value ?? string.Empty, default);
         public static NpcValue Line(TextKey key) => new NpcValue(NpcValueType.Line, key.Id);
         public static NpcValue Enum(int option) => new NpcValue(NpcValueType.Enum, option);

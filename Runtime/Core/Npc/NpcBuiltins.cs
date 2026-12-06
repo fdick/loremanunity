@@ -98,6 +98,14 @@ namespace Loreman.Npc
 
             public override float SecondsToWake(NpcContext ctx) => (float)Math.Max(0.0, Args.Float(0) - _elapsed);
 
+            // what is left of the wait goes into a save: the time the state has been active is the same, but this is the time the action has been told about
+            public override void Save(INpcStateWriter writer) => writer.Write(NpcValue.Float(_elapsed));
+
+            public override void Load(INpcStateReader reader)
+            {
+                if (reader.TryReadDouble(out var elapsed) && !double.IsNaN(elapsed) && !double.IsInfinity(elapsed) && elapsed >= 0) _elapsed = elapsed;
+            }
+
             private NpcStatus Status() => _elapsed + Slack >= Args.Float(0) ? NpcStatus.Success : NpcStatus.Running;
         }
 

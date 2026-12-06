@@ -199,6 +199,52 @@ namespace Loreman.Npc
             }
         }
 
+        // ── saving ──
+
+        /// <summary>
+        /// The state of the NPCs of a world (the default one when none is given), to put in the save of the game: see <see cref="NpcWorld.Save"/>. Time in it is relative, so a build that is newer,
+        /// and a world with another clock, can load it (<see cref="Load"/>).
+        /// </summary>
+        public static NpcWorldSave Save(NpcWorld world = null, INpcEntityResolver resolver = null) => WorldOrDefault(world).Save(resolver);
+
+        /// <summary>The same as <see cref="Save"/>, as JSON text (<see cref="NpcSaveJson"/>).</summary>
+        public static string SaveToJson(NpcWorld world = null, INpcEntityResolver resolver = null, bool prettyPrint = false) => Save(world, resolver).ToJson(prettyPrint);
+
+        /// <summary>
+        /// Gives the NPCs of a world (the default one when none is given) their saved state: see <see cref="NpcWorld.Load"/>. An NPC that is not spawned yet gets its record when it is (an <see cref="NpcBrain"/>
+        /// does, when its object starts), so a save can be loaded before the scene is. The report is logged in a few lines when anything was reset. <paramref name="database"/> lets the report tell an NPC that
+        /// is gone from the build from one that is not spawned yet.
+        /// </summary>
+        public static NpcRestoreReport Load(NpcWorldSave save, NpcWorld world = null, INpcEntityResolver resolver = null, NpcDatabase database = null)
+        {
+            world = world ?? _default;
+            if (world == null) return NoWorldReport();
+            return world.Load(save, resolver, database == null ? (Func<Guid, bool>)null : id => database.TryGet(id, out _));
+        }
+
+        // a game that loads before its world exists (await NpcWorlds.GetAsync() first) is told, not thrown at
+        private static NpcRestoreReport NoWorldReport()
+        {
+            var report = NpcRestoreReport.Refused(NpcRestoreReason.NoWorld, "There is no world of NPCs yet: await NpcWorlds.GetAsync() (or give the world) before loading. Nothing was loaded.");
+            UnityNpcLog.Instance.Warning("Loreman: loading the saved NPCs: " + report.Summary());
+            return report;
+        }
+
+        /// <summary>Loads a save from JSON text; text that is none loads nothing, and the report says so.</summary>
+        public static NpcRestoreReport LoadFromJson(string json, NpcWorld world = null, INpcEntityResolver resolver = null, NpcDatabase database = null)
+        {
+            if (NpcSaveJson.TryFromJson(json, out var save, out var error)) return Load(save, world, resolver, database);
+            var report = NpcRestoreReport.Refused(NpcRestoreReason.InvalidSave, error);
+            UnityNpcLog.Instance.Warning("Loreman: loading the saved NPCs: " + report.Summary());
+            return report;
+        }
+
+        private static NpcWorld WorldOrDefault(NpcWorld world)
+        {
+            if (world != null) return world;
+            return _default ?? throw new InvalidOperationException("Loreman: there is no world of NPCs yet (await NpcWorlds.GetAsync() first, or give the world).");
+        }
+
         /// <summary>Lets the worlds, the tables and the quests go (they are made again when asked for). The NPCs of a scene lose their world: they are not respawned.</summary>
         public static void Release()
         {

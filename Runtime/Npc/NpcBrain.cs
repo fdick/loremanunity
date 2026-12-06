@@ -31,6 +31,9 @@ namespace Loreman.Npc
         [Tooltip("How often the NPC is ticked when it starts. A level-of-detail policy of the world may change it later.")]
         [SerializeField] private NpcStartClass tickClass = NpcStartClass.FromNpc;
 
+        [Tooltip("When the object is disabled or destroyed, keep the state of the NPC in the world as a saved record: it is given back when the NPC is spawned again, and a save writes it. Off: the state is lost and the brain starts anew.")]
+        [SerializeField] private bool keepStateWhenDisabled;
+
         [Tooltip("Values for the parameters of the brain of this NPC, instead of the ones Loreman gives.")]
         [SerializeField] private List<NpcParamOverride> parameters = new List<NpcParamOverride>();
 
@@ -59,9 +62,28 @@ namespace Loreman.Npc
         /// <summary>The NPC was taken out of the world (the object was disabled or destroyed).</summary>
         public event Action<NpcBrain> Despawned;
 
+        /// <summary>
+        /// The NPC was spawned and a loaded save had a record for its <see cref="InstanceId"/> (<see cref="NpcWorlds.Load"/> kept it, because the NPC was not in the world yet): the NPC goes on from the saved
+        /// state, and the report says what of it did not fit this build. Raised right after <see cref="Spawned"/>; <see cref="LastRestore"/> is the same report.
+        /// </summary>
+        public event Action<NpcBrain, NpcRestoreReport> Restored;
+
+        /// <summary>What the last restore of the NPC from a save did not give back as it was; null when it was not restored.</summary>
+        public NpcRestoreReport LastRestore => _instance?.LastRestore;
+
         public UnityEvent OnSpawned => onSpawned;
 
         public NpcStateEvent OnStateEntered => onStateEntered;
+
+        /// <summary>
+        /// Disabling or destroying the object keeps the state of the NPC (<see cref="NpcWorld.Park"/>) instead of losing it, for streamed scenes and pools: spawning it again, or a save, finds it. Not
+        /// done while the application quits or the world ticks.
+        /// </summary>
+        public bool KeepStateWhenDisabled
+        {
+            get => keepStateWhenDisabled;
+            set => keepStateWhenDisabled = value;
+        }
 
         /// <summary>The NPC of Loreman. Changing it takes effect when the NPC is spawned next.</summary>
         public NpcReference Npc
@@ -214,8 +236,10 @@ namespace Loreman.Npc
             _database = database;
             _definition = definition;
             _instance.StateEntered += HandleStateEntered;
+            world.Restored += HandleRestored; // a save that is loaded into the NPC while it lives
             Spawned?.Invoke(this);
             onSpawned.Invoke();
+            if (_instance != null && _instance.LastRestore != null && _instance.LastRestore.Restored > 0) Restored?.Invoke(this, _instance.LastRestore);
             return _instance;
         }
 
@@ -226,12 +250,22 @@ namespace Loreman.Npc
             if (instance == null) return;
             _instance = null;
             instance.StateEntered -= HandleStateEntered;
+            _world.Restored -= HandleRestored;
             // when the game is closing the whole world goes: calling the actions to leave their states, in an order the scenes tear down in, only finds objects that are gone
-            if (!NpcWorlds.IsQuitting) _world.Remove(instance);
+            if (!NpcWorlds.IsQuitting)
+            {
+                if (keepStateWhenDisabled) _world.Park(instance);
+                _world.Remove(instance);
+            }
             Despawned?.Invoke(this);
             _world = null;
             _database = null;
             _definition = null;
+        }
+
+        private void HandleRestored(NpcInstance instance, NpcRestoreReport report)
+        {
+            if (instance == _instance) Restored?.Invoke(this, report); // (the record an NPC takes when it is spawned is told by Attach, after Spawned)
         }
 
         private void HandleStateEntered(NpcInstance instance, int state) => onStateEntered.Invoke(instance.Program.State(state).Path);

@@ -50,23 +50,41 @@ namespace Loreman.Npc
         /// </summary>
         public virtual float SecondsToWake(NpcContext ctx) => float.PositiveInfinity;
 
-        /// <summary>For saving the world (a later version of the package calls it).</summary>
+        /// <summary>
+        /// The world is being saved (<see cref="NpcWorld.Save"/>) while the action runs: write what it needs to go on where it was (a count, a time, a target), one value after another, at most
+        /// <see cref="NpcSaveLimits.ActionDataBytes"/> bytes. What <see cref="NpcAction.OnEnter"/> sets up again from the state's arguments need not be written. Not called for an action that finished.
+        /// </summary>
         public virtual void Save(INpcStateWriter writer) { }
 
-        /// <summary>For loading a saved world (a later version of the package calls it).</summary>
+        /// <summary>
+        /// The world is loaded and this state was active: <see cref="OnEnter"/> has been called with <see cref="NpcContext.IsRestore"/> true and has not finished the action, then this reads what
+        /// <see cref="Save"/> wrote, in the same order (<see cref="INpcStateReader.TryRead"/> is false when there is no more). It is not called when the build changed the action or its shape
+        /// (<see cref="NpcActionType.Signature"/>), and what <see cref="Save"/> wrote is then not given to anybody.
+        /// </summary>
         public virtual void Load(INpcStateReader reader) { }
     }
 
-    /// <summary>Takes the data of an action into a save, one value after another.</summary>
+    /// <summary>Takes the data of an action into a save, one value after another. An object of the game (<see cref="NpcValueType.Entity"/>) goes through the <see cref="INpcEntityResolver"/> of the save.</summary>
     public interface INpcStateWriter
     {
         void Write(NpcValue value);
     }
 
-    /// <summary>Gives the data of an action back in the order it was written.</summary>
+    /// <summary>Gives the data of an action back in the order it was written. <see cref="NpcStateExtensions"/> has <c>TryReadInt</c>, <c>TryReadFloat</c>, <c>TryReadBool</c> and <c>TryReadText</c>.</summary>
     public interface INpcStateReader
     {
+        /// <summary>False when there is nothing more to read (or what is left is damaged).</summary>
         bool TryRead(out NpcValue value);
+    }
+
+    /// <summary>Why <see cref="NpcAction.OnEnter"/> is called.</summary>
+    public enum NpcEnterReason : byte
+    {
+        /// <summary>The state was entered: a transition, the start of the brain.</summary>
+        Entered = 0,
+
+        /// <summary>A saved game is loaded and this is the state the NPC was in: it is going on, not starting. <see cref="NpcAction.Load"/> follows.</summary>
+        Restore = 1,
     }
 
     /// <summary>The arguments of an action or a query, by position.</summary>
@@ -145,6 +163,12 @@ namespace Loreman.Npc
         public INpcInventory Inventory => Instance.World.Inventory;
 
         internal int Outcome;
+
+        /// <summary>What <see cref="NpcAction.OnEnter"/> is for: a state that is entered, or one that is given back by a load (<see cref="NpcEnterReason.Restore"/>).</summary>
+        public NpcEnterReason EnterReason { get; internal set; }
+
+        /// <summary>The state is being given back by a load of a saved game: set up the action as it is when it runs, do not start what only a new entry does (a sound, a hello).</summary>
+        public bool IsRestore => EnterReason == NpcEnterReason.Restore;
 
         /// <summary><c>return ctx.Succeed(outcome);</c> — success with one of the named outcomes of the action.</summary>
         public NpcStatus Succeed(int outcome)
