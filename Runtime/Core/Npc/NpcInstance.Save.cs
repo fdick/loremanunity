@@ -173,6 +173,7 @@ namespace Loreman.Npc
                     ResetFrames();
                 }
                 FreeWaitingCooldowns();
+                if (_rec != null) RecordHistory(NpcHistoryKind.Restored, -1, _frames[0].Child >= 0 ? _frames[_frames[0].Child].State : -1);
                 var now = World.Now;
                 _lastTick = now - NpcSaveValues.Seconds(save.sinceTick);
                 _overBudget = save.overBudget;
@@ -192,6 +193,7 @@ namespace Loreman.Npc
         {
             LeaveAll();
             ForgetEvents();
+            if (_rec != null) _rec.ForgetJudgements();
             _stackCount = 0;
             _started = false;
             _restartPending = false;

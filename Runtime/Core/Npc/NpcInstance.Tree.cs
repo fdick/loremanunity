@@ -166,12 +166,14 @@ namespace Loreman.Npc
             _overBudget = false;
             if (!_started || _restartPending)
             {
+                var first = !_started;
                 _started = true;
                 _restartPending = false;
                 _frames[0].Finished = false;
                 _frames[0].FiredTick = _tick; // what has just been entered does not tick before the next tick
                 Enter(0);
-                SettleSubtree(0);
+                if (_rec != null) RecordHistory(first ? NpcHistoryKind.Started : NpcHistoryKind.Restarted, -1, _frames[0].Child >= 0 ? _frames[_frames[0].Child].State : -1);
+                SettleSubtree(0); // (what it makes follow is in the history after the start)
             }
 
             var waiting = _lastSerial;
@@ -286,7 +288,9 @@ namespace Loreman.Npc
 
         // ── entering and leaving ──
 
-        private void Enter(int i)
+        /// <param name="along">The states from the first level down to a state a tool wants to be in (<see cref="ForceEnter"/>): each level on the way enters the next of them instead of its start. Null for a state that is entered as always.</param>
+        /// <param name="at">The place of this state in <paramref name="along"/>.</param>
+        private void Enter(int i, int[] along = null, int at = 0)
         {
             if (Halted) return;
             var state = Program.States[_frames[i].State];
@@ -314,14 +318,15 @@ namespace Loreman.Npc
                         if (previous < 0) _frames[i].Child = branch;
                         else _frames[previous].Next = branch;
                         previous = branch;
-                        Enter(branch);
+                        Enter(branch, along != null && at + 1 < along.Length && along[at + 1] == c ? along : null, at + 1);
                     }
                     break;
                 default:
-                    var start = state.ResumeSlot >= 0 && _resume[state.ResumeSlot] >= 0 ? _resume[state.ResumeSlot] : state.StartChild;
+                    var onTheWay = along != null && at + 1 < along.Length;
+                    var start = onTheWay ? along[at + 1] : state.ResumeSlot >= 0 && _resume[state.ResumeSlot] >= 0 ? _resume[state.ResumeSlot] : state.StartChild;
                     var child = NewFrame(start, i);
                     _frames[i].Child = child;
-                    Enter(child);
+                    Enter(child, onTheWay ? along : null, at + 1);
                     break;
             }
         }
@@ -448,29 +453,47 @@ namespace Loreman.Npc
 
         private Verdict Judge(BrainTransition t, int level, int child, in Heard heard)
         {
-            if (Halted || (t.EventIndex >= 0 && t.EventIndex != heard.Event)) return Verdict.No;
-            if (t.Kind == NpcTransitionKind.Global && t.To == _frames[child].State && !t.Has(NpcTransitionFlags.Reenter)) return Verdict.No;
-            if (!Ready(t)) return Verdict.No;
+            if (Halted) return Skip(t, heard, NpcTransitionVerdict.Halted);
+            if (t.EventIndex >= 0 && t.EventIndex != heard.Event) return Skip(t, heard, heard.Serial == 0 ? NpcTransitionVerdict.NoEvent : NpcTransitionVerdict.EventNotMatched);
+            if (t.Kind == NpcTransitionKind.Global && t.To == _frames[child].State && !t.Has(NpcTransitionFlags.Reenter)) return Skip(t, heard, NpcTransitionVerdict.AlreadyThere);
+            if (!Ready(t))
+            {
+                if (_rec != null) NoteNotReady(t, heard);
+                return Verdict.No;
+            }
             var interrupt = t.Has(NpcTransitionFlags.Interrupt);
-            if (interrupt && (t.To == _frames[child].State || SuspendedAt(level, t.To) || InStack(t.Index))) return Verdict.No;
-            if (t.Condition.Count > 0 && !Holds(t, child, heard)) return Verdict.No;
+            if (interrupt && (t.To == _frames[child].State || SuspendedAt(level, t.To) || InStack(t.Index)))
+            {
+                if (_rec != null) NoteInterruptBlocked(t, level, child, heard);
+                return Verdict.No;
+            }
+            if (t.Condition.Count > 0 && !Holds(t, child, heard)) return Skip(t, heard, ConditionVerdict(t));
 
             // it would be made: what holds it back now decides whether the event waits
             var target = TargetLevel(t, level);
-            if (t.Kind != NpcTransitionKind.Finish && !t.Has(NpcTransitionFlags.Force) && Protected(_frames[target].Child))
+            if (t.Kind != NpcTransitionKind.Finish && !t.Has(NpcTransitionFlags.Force))
             {
-                if (t.EventIndex >= 0) _carry = true; // heard again each tick, for as long as this is what holds it back
-                return Verdict.No;
+                var guard = Guard(_frames[target].Child);
+                if (guard >= 0)
+                {
+                    if (t.EventIndex >= 0) _carry = true; // heard again each tick, for as long as this is what holds it back
+                    return Skip(t, heard, NpcTransitionVerdict.BlockedByUninterruptible, _frames[guard].State);
+                }
             }
             if (interrupt && _stackCount >= NpcLimits.InterruptStack)
             {
                 StackIsFull();
-                return Verdict.No;
+                return Skip(t, heard, NpcTransitionVerdict.StackFull);
             }
             var budget = _budgets[BudgetOf(target)];
-            if (budget.Tick != _tick || budget.Used < NpcLimits.TransitionsPerTick) return Verdict.Fire;
+            if (budget.Tick != _tick || budget.Used < NpcLimits.TransitionsPerTick)
+            {
+                if (_rec != null) Note(t, NpcTransitionVerdict.Fired, heard);
+                return Verdict.Fire;
+            }
             if (heard.Serial != 0) _carry = true; // the event is heard again on the next tick
             _overBudget = true; // so is the rest of the walk, an event or not: an instance that sleeps must not wait for something else to wake it
+            if (_rec != null) Note(t, NpcTransitionVerdict.OverBudget, heard);
             return Verdict.OverBudget;
         }
 
@@ -479,16 +502,16 @@ namespace Loreman.Npc
         /// </summary>
         private bool Keeps(BrainTransition t, int child) => t.CanKeep && t.To == _frames[child].State && Ready(t) && Holds(t, child, default);
 
-        /// <summary>Something under here is uninterruptible and not finished. Of a parallel only the main branch counts: the others may be cut short.</summary>
-        private bool Protected(int i)
+        /// <summary>The first state under here (itself included) that is uninterruptible and not finished, as a frame; -1 for none. Of a parallel only the main branch counts: the others may be cut short.</summary>
+        private int Guard(int i)
         {
             // the child of a parallel is its main branch
             for (; i >= 0 && !_frames[i].Finished; i = _frames[i].Child)
             {
                 var state = Program.States[_frames[i].State];
-                if ((state.Flags & NpcStateFlags.Uninterruptible) != 0 && (state.IsContainer || _frames[i].Action != null)) return true;
+                if ((state.Flags & NpcStateFlags.Uninterruptible) != 0 && (state.IsContainer || _frames[i].Action != null)) return i;
             }
-            return false;
+            return -1;
         }
 
         private void StackIsFull()
@@ -506,10 +529,15 @@ namespace Loreman.Npc
             for (var i = range.Start; i < range.End; i++)
             {
                 var t = Program.Transitions[i];
-                if (kept && t.To != _frames[child].State) continue;
+                if (kept && t.To != _frames[child].State)
+                {
+                    if (_rec != null) Note(t, NpcTransitionVerdict.Outranked, heard);
+                    continue;
+                }
                 if (Keeps(t, child))
                 {
                     kept = true;
+                    if (_rec != null) Note(t, NpcTransitionVerdict.KeepsState, heard);
                     continue;
                 }
                 var verdict = Judge(t, level, child, heard);
@@ -529,6 +557,7 @@ namespace Loreman.Npc
             _moved = true;
             _frames[target].FiredTick = _tick;
             if (t.CounterSlot >= 0) _fires[t.CounterSlot]++;
+            if (_rec != null) RecordFire(t, target, heard);
 
             for (var e = t.Effects.Start; e < t.Effects.End; e++)
             {
@@ -600,6 +629,7 @@ namespace Loreman.Npc
                 return;
             }
             var frame = _stack[k].Frame;
+            if (_rec != null) _rec.AmendLastTo(_frames[frame].State);
             RemoveInterrupt(k);
             _frames[level].Child = frame;
             Resume(frame);
@@ -649,7 +679,11 @@ namespace Loreman.Npc
             for (var f = state.Finishes.Start; f < state.Finishes.End; f++)
             {
                 var t = Program.Transitions[f];
-                if (!Matches(t, i)) continue;
+                if (!Matches(t, i))
+                {
+                    if (_rec != null) Note(t, NpcTransitionVerdict.FinishNotMatched, default);
+                    continue;
+                }
                 awaited = true;
                 var verdict = Judge(t, level, i, default);
                 if (verdict == Verdict.No) continue;

@@ -49,7 +49,9 @@ namespace Loreman.Npc
 
         private void RaiseEntered(int state)
         {
-            if (StateEntered == null || state == 0) return;
+            if (state == 0) return;
+            if (World.HasBreakpoints) World.CheckBreakpoint(this, state);
+            if (StateEntered == null) return;
             try
             {
                 StateEntered(this, state);

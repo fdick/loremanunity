@@ -82,6 +82,11 @@ namespace Loreman.Npc
             {
                 var top = _heap[0];
                 if (top.NextTick > now) break;
+                if (_stopUpdate)
+                {
+                    LastDeferred = CountDue(now); // a breakpoint stopped the world: what was still due is ticked when it goes on
+                    break;
+                }
                 if (budget > 0 && ticked > 0 && clock() - started >= budget)
                 {
                     LastDeferred = CountDue(now);
@@ -91,6 +96,7 @@ namespace Loreman.Npc
                 if (top.IsRemoved) continue;
                 top.HoldsSchedule = true; // it is put back when the update is over, or it would be due again at once
                 _batch[_batchCount++] = top;
+                if (top.Paused) continue; // held by a tool: put back like the others, and not ticked
                 top.Tick();
                 ticked++;
             }
@@ -99,7 +105,7 @@ namespace Loreman.Npc
 
         private void TickOne(NpcInstance instance)
         {
-            if (instance.IsRemoved) return;
+            if (instance.IsRemoved || instance.Paused) return; // held by a tool: not even the game's own tick moves it
             if (instance.HeapIndex >= 0) HeapRemove(instance);
             _batchCount = 0;
             instance.HoldsSchedule = true;

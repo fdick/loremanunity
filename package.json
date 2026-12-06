@@ -1,8 +1,8 @@
 {
   "name": "com.loreman.unity",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "displayName": "Loreman",
-  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests; a preview of the NPC brains: the NPCs of a build are imported, the C# classes of what the game implements are generated, and an NPC is an object in a scene (a brain component, markers, a scheduler that ticks far NPCs less often), with a save that survives a new build. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
+  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests; a preview of the NPC brains: the NPCs of a build are imported, the C# classes of what the game implements are generated, and an NPC is an object in a scene (a brain component, markers, a scheduler that ticks far NPCs less often), with a save that survives a new build, and a Brain Monitor that shows the state machine of a running NPC. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
   "author": {
     "name": "Ousiron"
   },

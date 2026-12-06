@@ -72,6 +72,12 @@ namespace Loreman.Dialogues.Editor
             }
             DrawEvents();
             if (Application.isPlaying) DrawRuntime(brain);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("Open in Brain Monitor", "Opens the Brain Monitor on this NPC: in Play Mode its state machine as it runs, before it the problems of this object."), GUILayout.Width(160)))
+                    BrainMonitorWindow.Open(brain);
+            }
         }
 
         // ── what is wrong ──

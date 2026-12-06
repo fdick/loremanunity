@@ -9,6 +9,8 @@ namespace Loreman.Npc
         {
             var stack = World.ConditionStack;
             var top = 0;
+            var rec = _rec;
+            if (rec != null) rec.BeginCondition(t);
             for (var i = t.Condition.Start; i < t.Condition.End; i++)
             {
                 var op = Program.Conditions[i];
@@ -29,25 +31,42 @@ namespace Loreman.Npc
                         stack[top++] = result;
                         break;
                     default:
-                        if (!TryLeaf(op, child, heard.Fields, out var leaf))
+                        if (!TryLeaf(i, op, child, heard.Fields, out var leaf))
                         {
                             CannotWorkOut(t, op);
+                            if (rec != null) EndCondition(rec, t, 2);
                             return false;
                         }
                         stack[top++] = leaf;
                         break;
                 }
+                if (rec != null)
+                {
+                    rec.Leaves[i].Known = true;
+                    rec.Leaves[i].Result = stack[top - 1];
+                }
             }
+            if (rec != null) EndCondition(rec, t, (sbyte)(stack[0] ? 1 : 0));
             return stack[0];
         }
 
-        private bool TryLeaf(in NpcConditionOp op, int child, NpcValue[] fields, out bool result)
+        /// <summary>What the condition of a transition came to, for a tool that looks at it later (it never works the condition out again).</summary>
+        private void EndCondition(Recorder rec, BrainTransition t, sbyte answer)
+        {
+            rec.Transitions[t.Index].Condition = answer;
+            rec.Transitions[t.Index].ConditionTick = _tick;
+        }
+
+        private bool TryLeaf(int at, in NpcConditionOp op, int child, NpcValue[] fields, out bool result)
         {
             result = false;
             switch (op.Kind)
             {
                 case NpcConditionKind.Compare:
-                    result = Compare(op.Compare, Evaluate(op.A, fields), Evaluate(op.B, fields));
+                    var left = Evaluate(op.A, fields);
+                    var right = Evaluate(op.B, fields);
+                    result = Compare(op.Compare, left, right);
+                    if (_rec != null) Seen(at, left, right);
                     return true;
 
                 case NpcConditionKind.Quest:
@@ -56,6 +75,7 @@ namespace Loreman.Npc
                     {
                         if (World.QuestStates == null || !TryState(op.Kind, Evaluate(op.A, fields).AsId, out var state)) return false;
                         result = (state == op.Value) == (op.Compare == NpcCompare.Equal);
+                        if (_rec != null) Seen(at, NpcValue.Int(state), default);
                         return true;
                     }
                     catch (Exception e)
@@ -68,7 +88,9 @@ namespace Loreman.Npc
                     try
                     {
                         if (World.Inventory == null || !World.Inventory.TryGetCount(this, (NpcItemOwner)op.Value, Evaluate(op.A, fields).AsId, out var count)) return false;
-                        result = Compare(op.Compare, NpcValue.Int(count), Evaluate(op.B, fields));
+                        var wanted = Evaluate(op.B, fields);
+                        result = Compare(op.Compare, NpcValue.Int(count), wanted);
+                        if (_rec != null) Seen(at, NpcValue.Int(count), wanted);
                         return true;
                     }
                     catch (Exception e)
@@ -78,11 +100,17 @@ namespace Loreman.Npc
                     }
 
                 case NpcConditionKind.TimeInState:
-                    result = Compare(op.Compare, NpcValue.Duration((float)(World.Now - _frames[child].EnteredAt)), Evaluate(op.B, fields));
+                    var spent = NpcValue.Duration((float)(World.Now - _frames[child].EnteredAt));
+                    var limit = Evaluate(op.B, fields);
+                    result = Compare(op.Compare, spent, limit);
+                    if (_rec != null) Seen(at, spent, limit);
                     return true;
 
                 case NpcConditionKind.Chance:
-                    result = _random.NextDouble() < Evaluate(op.A, fields).AsDouble;
+                    var roll = _random.NextDouble();
+                    var chance = Evaluate(op.A, fields);
+                    result = roll < chance.AsDouble;
+                    if (_rec != null) Seen(at, NpcValue.Float(roll), chance);
                     return true;
 
                 case NpcConditionKind.Query:
@@ -100,7 +128,9 @@ namespace Loreman.Npc
                         return false;
                     }
                     if (!NpcValueTypes.Fits(Program.Queries[op.Value].Result, answer.Type)) return false;
-                    result = Compare(op.Compare, answer, Evaluate(op.B, fields));
+                    var expected = Evaluate(op.B, fields);
+                    result = Compare(op.Compare, answer, expected);
+                    if (_rec != null) Seen(at, answer, expected);
                     return true;
 
                 default:

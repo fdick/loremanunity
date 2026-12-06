@@ -157,6 +157,9 @@ namespace Loreman.Npc
                             "NpcWorlds.UseTables(NpcActionRegistry.Actions, NpcActionRegistry.Queries) before the first NPC starts, or the states that use them fail.");
             var world = new NpcWorld(registry, log);
             AttachQuests(world);
+#if UNITY_EDITOR
+            NpcWorldRegistry.Add(world); // the Brain Monitor lists it
+#endif
             Created?.Invoke(world);
             return world;
         }
@@ -174,12 +177,30 @@ namespace Loreman.Npc
         {
             if (world == null) throw new ArgumentNullException(nameof(world));
             if (!Worlds.Contains(world)) Worlds.Add(world);
+#if UNITY_EDITOR
+            NpcWorldRegistry.Add(world);
+#endif
             EnsureRunner();
+        }
+
+        /// <summary>
+        /// Lists a world for the Brain Monitor of the editor and does nothing else: no runner ticks it. For a game that makes a world and ticks it itself (<see cref="NpcWorld.Update"/> in its own loop);
+        /// <see cref="Add"/> and <see cref="Use"/> would have the runner tick it as well, twice. In a player build the call does nothing, so it needs no <c>#if UNITY_EDITOR</c>.
+        /// </summary>
+        public static void Watch(NpcWorld world)
+        {
+            if (world == null) throw new ArgumentNullException(nameof(world));
+#if UNITY_EDITOR
+            NpcWorldRegistry.Add(world);
+#endif
         }
 
         public static void Remove(NpcWorld world)
         {
             Worlds.Remove(world);
+#if UNITY_EDITOR
+            NpcWorldRegistry.Remove(world);
+#endif
             if (ReferenceEquals(_default, world)) _default = null;
         }
 
@@ -252,6 +273,9 @@ namespace Loreman.Npc
             _creating = null;
             _default = null;
             Worlds.Clear();
+#if UNITY_EDITOR
+            NpcWorldRegistry.Clear();
+#endif
             ActionTable.Clear();
             QueryTable.Clear();
             _quests = null;

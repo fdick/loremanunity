@@ -92,6 +92,7 @@ namespace Loreman.Dialogues.Editor
 
             root.Add(Section("NPCs in the project"));
             root.Add(new Button(() => NpcCodegenEditor.GenerateAll(CodegenMode.Generate, true)) { text = "Generate code", tooltip = "Makes the C# classes of the NPC declarations (also Tools → Loreman → NPC → Generate code). Your own classes are never changed.", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
+            root.Add(new Button(BrainMonitorWindow.Open) { text = "Brain Monitor…", tooltip = "The NPC Brains of the open scene that have a problem, and in Play Mode the state machine of an NPC as it runs: active path, what each transition answered, memory, events, history (also Tools → Loreman → Brain Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             _npcs = new VisualElement();
             root.Add(_npcs);
 

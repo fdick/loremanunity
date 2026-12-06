@@ -61,6 +61,7 @@ namespace Loreman.Npc
                 if (!_warnedOverflow)
                     World.Log.Warning("Loreman NPC " + Id + ": more than " + NpcLimits.EventQueue + " events are waiting; the oldest are lost. (Said once for an instance.)");
                 _warnedOverflow = true;
+                if (_rec != null) RecordEvent(NpcEventFate.Lost, _events[0].Event);
                 RemoveEvent(0);
             }
 
@@ -77,6 +78,7 @@ namespace Loreman.Npc
                 }
             }
             _events[_eventCount++] = new EventSlot { Event = index, Serial = ++_lastSerial, SentAt = World.Now, Fields = fields };
+            if (_rec != null) RecordEvent(NpcEventFate.Received, index);
             World.Wake(this); // an instance that sleeps hears it at the next update
             return true;
         }
@@ -121,7 +123,11 @@ namespace Loreman.Npc
             {
                 if (_events[i].Serial > upTo) continue;
                 if (_events[i].Carried) _events[i].Carried = false;
-                else if (World.Now - _events[i].SentAt >= Program.Events[_events[i].Event].KeepFor) RemoveEvent(i);
+                else if (World.Now - _events[i].SentAt >= Program.Events[_events[i].Event].KeepFor)
+                {
+                    if (_rec != null) RecordEvent(NpcEventFate.Expired, _events[i].Event);
+                    RemoveEvent(i);
+                }
             }
         }
 

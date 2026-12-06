@@ -151,6 +151,7 @@ namespace Loreman.Npc
                 foreach (var pair in spawn.ByHandle) instance.Set(pair.Key, pair.Value);
             }
             _instances.Add(instance);
+            if (_debug) instance.RefreshObservation();
             Enroll(instance, ++_orderSequence, spawn?.TickClass ?? NpcTickClass.Active); // (the place in the order: apart from the number of the id and the seed, which a load leaves alone)
             if (_pending.Count > 0) RestorePending(instance); // a load kept a record for this id: it is given back now
             return instance;
@@ -162,6 +163,7 @@ namespace Loreman.Npc
             if (instance == null || instance.World != this || instance.IsRemoved) return false;
             instance.Remove();
             Unenroll(instance);
+            if (_breakpoints.Count > 0) DropBreakpointsOf(instance);
             if (_ticking) _removed = true;
             else _instances.Remove(instance);
             return true;
@@ -174,7 +176,8 @@ namespace Loreman.Npc
         /// <param name="now">The time of the game, in seconds; it never goes back.</param>
         public void Update(double now)
         {
-            Begin(now);
+            if (!Advance(now, out var effective)) return; // a paused world: its clock stands still (see Paused)
+            Begin(effective);
             try
             {
                 AskLod(Now);
@@ -190,7 +193,8 @@ namespace Loreman.Npc
         public void Tick(NpcInstance instance, double now)
         {
             if (instance == null || instance.World != this) throw new ArgumentException("The instance is not of this world.", nameof(instance));
-            Begin(now);
+            if (instance.Paused) return; // held by a tool: nothing moves, not even the clock
+            Begin(now - _shift);
             try
             {
                 TickOne(instance);
