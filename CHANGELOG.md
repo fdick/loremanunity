@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- **Sample "NPC Basics".** The smallest NPC example, for a start: a cube patrols between two points, rests at each, and runs to a spot when the *Alarm* button is pressed, then goes back to what it was doing (an interrupt with a way back). About 100 lines in three steps, written for a beginner: describe the brain with `BrainBuilder`, make a `NpcWorld` and spawn, call `world.Update(time)` every frame. It brings `TransformMover`, a minimal `IMovement` that slides a Transform (no NavMesh), and needs no build, no input package and no UI package. Its EditMode tests ship inside the sample (`Tests/`): the brain builds, the NPC reaches the first point and then the second, the alarm sends it away and back.
+
 ## 0.13.0
 
 - **NPCs from a `.lorebuild` (preview).** The build of Loreman now carries the NPCs of the project (`npc/npc.bin`, a table of their texts for each language `texts/{language}/npc.bin`; the format is in `Documentation~/BUILD_FORMAT.md`), and `NpcBuildReader` reads it into the core's own types (`Loreman.Npc`, no Unity inside):

@@ -1,0 +1,17 @@
+# NPC Basics
+
+The smallest NPC example: a cube patrols between two points, rests two seconds at each, and when you press **Alarm!** it runs to a red spot, looks around and goes back to exactly what it was doing.
+It needs no `.lorebuild`, no input package and no UI package (the button is `OnGUI`). It uses only what the package has today: a brain written in code, a world, and a tiny body.
+
+1. *Package Manager → Loreman → Samples → NPC Basics → Import.* Open the scene **NpcBasics** and press **Play**. The cube goes to the green point, then the cyan one, and so on; press **Alarm!** at any moment.
+2. Read the code, in this order (each file is short, with comments for a beginner):
+   - `NpcBasicsBrain.cs` — **step 1, describe the brain** with `BrainBuilder`: states (`MoveTo`, `Wait`), transitions (`OnSuccess`), and the reaction to the event (`Any(...).On(Alarm).Interrupt()` and `Back`);
+   - `NpcBasicsDemo.cs` — **step 2 and 3**: make the `NpcWorld` and spawn the NPC; call `world.Update(time)` every frame; `world.Send(npc, event)` is how the game talks to it;
+   - `TransformMover.cs` — the body (`IMovement`): the brain says where, this moves the Transform. Swap it for a NavMeshAgent when you need one.
+3. Make it yours: change `rest` and `speed`, move the points in the scene, add a third point (a state `GoToC` and its transitions) or a second event.
+
+The scene is made of a cube, three flat cylinders (the points) and one object, **NPC Basics**, with `NpcBasicsDemo`: its fields take the cube and the points. Put the script on any object of your own scene and fill them in to use it there.
+
+`Tests/` holds EditMode tests (they need the Test Framework package; without it they are not compiled): the brain builds, the NPC reaches the first point and then the second, and the alarm sends it away and back. They run without a scene.
+
+This is the core only. Reading the NPCs of a `.lorebuild` is in the package README (*NPC brains*); the `NpcBrain` component, code generation and the scheduler are not there yet, and the API may change until they are.

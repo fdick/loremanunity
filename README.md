@@ -198,6 +198,8 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 
 ## NPC brains (core, preview)
 
+**Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines.
+
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below). Code generation, importing the NPCs into the project, a scene component, level of detail and saving are **not there yet**, and the API may change until they are.
 
@@ -340,6 +342,7 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 - **UI Toolkit Dialogue UI** — the same screen in UI Toolkit: structure in UXML, look in USS.
 - **Inventory** (needs `com.unity.ugui`) — a ready inventory screen with the items of the demo build: slots with pictures, details, moving, adding, sorting, saving, language.
 - **Quests** — a walker goes through a town and moves two quest chains on through zones, with an interaction, a timer, a quest log and saving; it needs no input and no UI package. It brings a demo build of its own, `QuestTown.lorebuild`.
+- **NPC Basics** — the smallest NPC brain: a cube patrols between two points, rests, and reacts to an *Alarm* event by running to a spot and going back (the core only: `BrainBuilder`, `NpcWorld`, a minimal `IMovement`). It needs no build; its tests are inside the sample.
 - **Timeline Dialogue** (needs `com.unity.timeline`) — a dialogue clip on a timeline: the hero walks up, the timeline waits while the guard talks, then the gate opens.
 
 The two UI samples show the usual way to make a screen: a `DialoguePlayer` on a GameObject plays the dialogue, and the screen only listens to its events.

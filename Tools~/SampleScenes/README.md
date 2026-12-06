@@ -15,6 +15,12 @@ The work is done in a **scratch Unity project** whose `Packages/manifest.json` p
 `QuestTown.lorebuild` is a project of its own on purpose. The demo build Loreman writes (`CityGate.lorebuild`) is the same project in every other sample; a newer copy with
 quests in one sample only would be overwritten whenever another sample's copy is synced.
 
+## The NPC Basics sample
+
+Copy `Samples~/NpcBasics` **with its `.meta` files** into `Assets/SamplesSrc/NpcBasics` and `NpcBasics/CreateNpcBasicsScene.cs` into `Assets/Editor` of the scratch project, run `-executeMethod CreateNpcBasicsScene.Create`,
+and copy `NpcBasics.unity` and its `.meta` back (the scene refers to `NpcBasicsDemo` by the id in its `.meta`). Its tests (`Tests/`) are in the sample itself and run with the others in the scratch project (EditMode).
+They are not in the package's own `Tests/`: the package cannot see `Samples~`.
+
 ## Playing the samples
 
 Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests` and `Samples~/Inventory` into `Assets/SamplesSrc`, sync the builds (step 3), then run
