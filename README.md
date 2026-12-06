@@ -196,6 +196,80 @@ Open *Tools → Loreman → Quest Monitor* (or the **Quest Monitor…** button o
 
 In Play Mode it draws again only when a quest system reports a change, so it costs nothing while nothing happens.
 
+## NPC brains (core, preview)
+
+A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code**.
+Reading the brains drawn in Loreman from a `.lorebuild`, code generation, a scene component, level of detail and saving are **not there yet**, and the API may change until they are.
+
+```csharp
+using Loreman.Npc;
+
+var attacked  = new NpcEventType("Attacked", new[] { new NpcParam("by", NpcValueType.Entity) });
+var fightType = new NpcActionType("Fight", new[] { new NpcParam("enemy", NpcValueType.Entity) });
+
+var b      = new BrainBuilder("Guard");
+var gate   = b.Param("gate", NpcValue.Zero(NpcValueType.Marker));
+var enemy  = b.Memory("enemy", NpcValue.Entity(null));
+var walk   = b.State("Walk").MoveTo(gate);
+var rest   = b.State("Rest").Wait(3f);
+var fight  = b.State("Fight").Action(fightType, enemy);
+walk.OnSuccess(rest);
+rest.OnSuccess(walk);
+b.Any(fight).On(attacked).Interrupt().Set(enemy, NpcArg.Field("by")); // from any state, with a way back
+fight.OnFinished(BrainBuilder.Back);
+b.Start(walk);
+BrainProgram guard = b.Build();                       // one for all guards; throws and lists what is wrong
+
+var registry = new NpcRegistry().Register<FightAction>(fightType);
+var world    = new NpcWorld(registry, new UnityNpcLog());
+var npc      = world.Spawn(guard, new NpcSpawn { Movement = new GuardLegs() }.Set(gate, NpcValue.Marker(gateId)));
+
+world.Update(Time.timeAsDouble);                      // each frame
+world.Send(npc, new NpcEvent(attacked).Set("by", NpcValue.Entity(wolf)));
+```
+
+The game writes the actions, the body (`IMovement`) and the log:
+
+```csharp
+public sealed class FightAction : NpcAction
+{
+    // one object serves one active state and is reused: set your fields here
+    public override NpcStatus OnEnter(NpcContext ctx) => NpcStatus.Running;
+
+    public override NpcStatus OnTick(NpcContext ctx, float dt) => Args.Entity(0) == null ? NpcStatus.Success : NpcStatus.Running;
+
+    public override void OnExit(NpcContext ctx, NpcExitReason reason) { }
+}
+
+public sealed class UnityNpcLog : INpcLog
+{
+    public void Warning(string message) => Debug.LogWarning(message);
+
+    public void Error(string message, Exception exception) => Debug.LogError(message + (exception == null ? "" : "\n" + exception));
+}
+```
+
+Quests work through `world.UseQuests(journal)`, or with the shared quest system `world.Quests = quests; world.QuestStates = new NpcQuestJournalStates(quests.Journal);`. Items need an `INpcInventory`, questions to the game are `NpcQueryType` + `registry.Register(query, ...)`.
+
+**One tick of an instance:**
+
+1. The events that wait, one by one: each walks the active path from the root inwards; at every level the global transitions first, then those of the active state, **those that wait for this event and those that wait for none alike**; the first that fits fires and nothing deeper on that path is looked at. Only a transition of the event takes it: after one that waited for none, the event walks again.
+2. A walk for the transitions that wait for no event, unless the walk of the last event has looked at them since anything moved.
+3. The actions of the active states tick (branches of a parallel in their order), except under a level where a transition has just fired: a state ticks from the tick after the one that entered it.
+4. A finished state follows a finish transition (its outcome or named exit, then success / failure, then *any*; within each by priority). When none waits for its result, the level finishes with it and the parent decides; at the root the brain starts again on the next tick (after a failure nothing resumes). When one waits for it but cannot fire (condition, cooldown, limit), the state stays finished and it is tried again.
+5. At most 8 transitions a tick, counted for the main path and for each parallel branch (entering a parallel again gives no new ones). A transition there is no room for ends the walk at its level; its event and the rest follow in the next tick.
+
+Worth knowing:
+
+- A **higher** priority is checked first; equal ones in the order they were added.
+- A global transition without an event whose condition **still holds while its target is active** keeps the global transitions ranked below it from taking the NPC elsewhere (it would pull it straight back). Not so with `Reenter`, with a condition on a chance or the time in the state, or when its cooldown or limit would not let it fire. A chance in a condition without an event is rolled in every walk, so also once for each event.
+- An **interrupt** (global transitions only) puts the path of its level aside; a transition to `Back` restores it. The handler may move on through local and finish transitions and keep the way back. It is given up when the level is left or finishes, when a global transition of that level that does not interrupt fires, or when a plain transition goes to a state that is put aside there. Four interrupts may wait; a fifth does nothing (said once for a brain).
+- An **uninterruptible** state holds back, until it has finished, every local and global transition that would leave or suspend it, its own and those of the levels around; `Force()` goes through. In a parallel only the main branch holds back what leaves the parallel. An event held back this way waits, however long, as long as this is what keeps a transition from taking it: until the action has finished or the state is left. Then it walks again and goes like any event (a `keepFor` counts from sending).
+- `Remove` or `Restart` asked for during a tick of the instance happens when the tick is over; nothing more is entered, resumed or ticked until then, and after a restart the events not heard yet are still there.
+- A condition with a part that cannot be worked out (a quest that is not there, nobody to answer) is **false as a whole**, also under *not*.
+- Ids of states are their names and must differ within one brain (give an id to keep a key while renaming). A sub-brain is a C# function that fills a `SubBrain` state; pass it the variables it may write.
+- Sizes and speed: a running world allocates nothing per tick; an instance takes about 1 to 4 KB (frames for every state that can be active or suspended, a queue of 16 events). This version ticks every instance on every `Update`.
+
 ## Timeline
 
 With the **Timeline** package (`com.unity.timeline` 1.6 or newer, optional: nothing here is compiled without it) a dialogue can be a clip.
@@ -249,7 +323,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 
 | Assembly | Knows | Holds |
 |---|---|---|
-| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames` |
+| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `BrainProgram`, `NpcWorld`, `NpcInstance`) |
 | `Loreman.Dialogues.Runtime` | Unity, Addressables, Localization | `DialogueLibrary` (loads every catalog; loading, reference counting), `IAssetLoader`/`IDialogueTextSource`/`IDialogueAudioSource` and their Addressables/Localization implementations, `DialogueConversation`, `DialogueService`, `DialogueReference` |
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |

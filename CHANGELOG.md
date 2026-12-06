@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0
+
+- **NPC brains: the core (preview).** The first part of the NPC module: a state graph runtime with no Unity inside (namespace `Loreman.Npc`, in `Loreman.Dialogues.Core`). Brains are built in code with `BrainBuilder`; reading them from a `.lorebuild`, code generation, the scene component, level of detail and saving come in later versions, and the API may still change until then. See *NPC brains (core, preview)* in the README.
+  - States: action, composite (may *resume*), parallel (2–4 branches, the first is the main one), sub-brain with local memory and named exits, exit.
+  - Transitions: local, global (*from any state*) and finish (by status, outcome or named exit), with priorities, events, conditions, cooldowns, limits of fires, effects on memory, uninterruptible states and forced transitions, interrupts with a way back (up to 4).
+  - One shared `BrainProgram`, a small `NpcInstance` for each NPC; parameter, local, NPC and world-wide memory; a typed event queue; a random generator for each instance.
+  - Actions (`NpcAction`) and queries of the game; built in: `Wait`, `SetMemory`, `SendEvent`, `MoveTo` / `StopMoving` (through `IMovement`), the quest actions (through `IQuestActions`), `GiveItem` / `TakeItem`.
+  - A tick of a running world allocates nothing.
+- The old BehaviourMachine package is not changed and there is no compatibility layer: its graphs are written again with `BrainBuilder`.
+
 ## 0.11.2
 
 - **The Loreman window shows every setting.** The voice-over settings (*Optimize Voice Overs*, *Voice Quality*, *Force Mono*, *Stream Larger Than KB*), the Addressables group of the items and *Compress Item Icons* were only on the settings asset. They are in the window now, with the same tooltips; changes are saved and can be undone.

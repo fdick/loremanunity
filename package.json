@@ -1,8 +1,8 @@
 {
   "name": "com.loreman.unity",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "displayName": "Loreman",
-  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
+  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests; a preview of the NPC brain core. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
   "author": {
     "name": "Ousiron"
   },
@@ -11,6 +11,7 @@
   "keywords": [
     "dialogue",
     "quests",
+    "npc",
     "narrative",
     "localization",
     "addressables",
