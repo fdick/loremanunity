@@ -21,9 +21,16 @@ Copy `Samples~/NpcBasics` **with its `.meta` files** into `Assets/SamplesSrc/Npc
 and copy `NpcBasics.unity` and its `.meta` back (the scene refers to `NpcBasicsDemo` by the id in its `.meta`). Its tests (`Tests/`) are in the sample itself and run with the others in the scratch project (EditMode).
 They are not in the package's own `Tests/`: the package cannot see `Samples~`.
 
+## The NPC From Loreman sample
+
+Copy `Samples~/NpcFromLoreman` (its scripts, asmdef and `NpcGuard.lorebuild`, **with the `.meta` files** once they exist) into `Assets/SamplesSrc/NpcFromLoreman` and `NpcFromLoreman/CreateNpcFromLoremanScene.cs` into `Assets/Editor`, sync
+the build (`-executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll`: the NPCs are imported, and the code of the build is generated into `Assets/Loreman/Npc` as in any project), run `-executeMethod CreateNpcFromLoremanScene.Create`
+and copy `NpcFromLoreman.unity`, its `.meta`, and the `.meta` of the scripts and of `NpcGuard.lorebuild` back: the scene refers to `NpcBrain`, `NpcMarker`, `TransformMovement` (package scripts) and `NpcFromLoremanDemo` by the ids in their `.meta`.
+`PlayMode/NpcSampleVerifyTests.cs` plays the scene (see below).
+
 ## Playing the samples
 
-Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests` and `Samples~/Inventory` into `Assets/SamplesSrc`, sync the builds (step 3), then run
+Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests`, `Samples~/Inventory` and `Samples~/NpcFromLoreman` into `Assets/SamplesSrc`, sync the builds (step 3), then run
 `-batchmode -projectPath <scratch> -runTests -testPlatform PlayMode -assemblyNames SamplesVerify -testResults <xml>` (without `-nographics` it also saves a picture of the quest scene;
 the path is in the log). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
 They also open the Quest Monitor on the running sample and press its buttons (without `-nographics` the log line `monitor drawing:` tells whether it was laid out and painted; how it looks is still to be seen by hand).

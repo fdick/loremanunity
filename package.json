@@ -1,8 +1,8 @@
 {
   "name": "com.loreman.unity",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "displayName": "Loreman",
-  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests; a preview of the NPC brains: the NPCs of a build are imported and the C# classes of what the game implements are generated. A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
+  "description": "Plays the dialogues of a Loreman project in Unity, and brings its items and quests; a preview of the NPC brains: the NPCs of a build are imported, the C# classes of what the game implements are generated, and an NPC is an object in a scene (a brain component, markers, a scheduler that ticks far NPCs less often). A .lorebuild file made by Loreman is turned into Addressables and Unity Localization tables, so a dialogue and its texts are loaded only when the game needs them.",
   "author": {
     "name": "Ousiron"
   },
@@ -61,6 +61,11 @@
       "displayName": "NPC Basics",
       "description": "Open the scene and press Play: a cube NPC patrols between two points, rests at each, and runs to a spot when you press Alarm, then goes back to what it was doing. The smallest example of an NPC brain in code (BrainBuilder + NpcWorld). Needs no build and no UI package.",
       "path": "Samples~/NpcBasics"
+    },
+    {
+      "displayName": "NPC From Loreman",
+      "description": "Open the scene and press Play: NPCs made in Loreman walk between places of the scene: a guard patrols, an alarm and a talk interrupt him and he goes back, at night the guards sleep. NPC Brain and NPC Marker components, a simple body, the classes of the game written by hand. Brings its own demo build. Needs no UI package.",
+      "path": "Samples~/NpcFromLoreman"
     }
   ]
 }

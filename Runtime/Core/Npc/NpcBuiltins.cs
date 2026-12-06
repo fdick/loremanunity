@@ -96,6 +96,8 @@ namespace Loreman.Npc
                 return Status();
             }
 
+            public override float SecondsToWake(NpcContext ctx) => (float)Math.Max(0.0, Args.Float(0) - _elapsed);
+
             private NpcStatus Status() => _elapsed + Slack >= Args.Float(0) ? NpcStatus.Success : NpcStatus.Running;
         }
 
@@ -142,6 +144,9 @@ namespace Loreman.Npc
             public override void OnSuspend(NpcContext ctx) => Halt();
 
             public override void OnResume(NpcContext ctx) => Go(ctx);
+
+            // a movement that can tell how long it will take lets an NPC that sleeps be woken when it arrives
+            public override float SecondsToWake(NpcContext ctx) => _movement is INpcMovementEstimate estimate ? estimate.SecondsLeft(_handle) : float.PositiveInfinity;
 
             private void Go(NpcContext ctx)
             {

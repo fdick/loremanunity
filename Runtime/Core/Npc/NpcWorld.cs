@@ -22,6 +22,9 @@ namespace Loreman.Npc
 
         public IMovement Movement { get; set; }
 
+        /// <summary>The class it is ticked in at first (<see cref="NpcInstance.TickClass"/>); null: Active. A <see cref="NpcSchedule.LodPolicy"/> may change it at once.</summary>
+        public NpcTickClass? TickClass { get; set; }
+
         /// <summary>Whatever the game wants to find the instance's body by.</summary>
         public object UserData { get; set; }
 
@@ -54,9 +57,12 @@ namespace Loreman.Npc
     /// world.Update(time);                   // each frame
     /// world.Send(guard, new NpcEvent(alarm));
     /// </code>
-    /// <para>Not thread safe: everything is called from one thread. This version ticks every instance on every update.</para>
+    /// <para>
+    /// Not thread safe: everything is called from one thread. <see cref="Update"/> ticks the instances that are due: with the defaults every instance is Active and is ticked on every update;
+    /// see <see cref="Schedule"/> for Near, Far and Asleep, level of detail and the budget of a frame.
+    /// </para>
     /// </summary>
-    public sealed class NpcWorld
+    public sealed partial class NpcWorld
     {
         // one program as this world runs it: the classes found for its actions, the places of its shared variables
         internal sealed class Binding
@@ -97,6 +103,8 @@ namespace Loreman.Npc
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             Log = log ?? throw new ArgumentNullException(nameof(log));
             _seed = seed;
+            Schedule = new NpcSchedule();
+            Schedule.PolicyGiven += () => _failedPolicy = null;
         }
 
         internal INpcLog Log { get; }
@@ -122,7 +130,7 @@ namespace Loreman.Npc
             Quests = journal;
         }
 
-        /// <summary>A new instance of a brain. It enters its start on its first tick.</summary>
+        /// <summary>A new instance of a brain. It enters its start on its first tick, in the next update (also when it is Asleep: it has to be started to sleep).</summary>
         public NpcInstance Spawn(BrainProgram program, NpcSpawn spawn = null)
         {
             if (program == null) throw new ArgumentNullException(nameof(program));
@@ -140,6 +148,7 @@ namespace Loreman.Npc
                 foreach (var pair in spawn.ByHandle) instance.Set(pair.Key, pair.Value);
             }
             _instances.Add(instance);
+            Enroll(instance, (long)number, spawn?.TickClass ?? NpcTickClass.Active);
             return instance;
         }
 
@@ -148,20 +157,24 @@ namespace Loreman.Npc
         {
             if (instance == null || instance.World != this || instance.IsRemoved) return false;
             instance.Remove();
+            Unenroll(instance);
             if (_ticking) _removed = true;
             else _instances.Remove(instance);
             return true;
         }
 
-        /// <summary>Ticks every instance once. Instances spawned while it runs are ticked from the next update on.</summary>
+        /// <summary>
+        /// Ticks the instances that are due (see <see cref="Schedule"/>); each is ticked at most once. With every instance Active that is all of them, in the order they were spawned. Instances
+        /// spawned while it runs are ticked from the next update on.
+        /// </summary>
         /// <param name="now">The time of the game, in seconds; it never goes back.</param>
         public void Update(double now)
         {
             Begin(now);
             try
             {
-                var count = _instances.Count;
-                for (var i = 0; i < count; i++) _instances[i].Tick();
+                AskLod(Now);
+                TickDue(Now);
             }
             finally
             {
@@ -169,14 +182,14 @@ namespace Loreman.Npc
             }
         }
 
-        /// <summary>Ticks one instance (a game that chooses which NPCs to tick, and how often). The time of the world moves to <paramref name="now"/>.</summary>
+        /// <summary>Ticks one instance now, whatever its class (a game that chooses which NPCs to tick, and how often). The time of the world moves to <paramref name="now"/>.</summary>
         public void Tick(NpcInstance instance, double now)
         {
             if (instance == null || instance.World != this) throw new ArgumentException("The instance is not of this world.", nameof(instance));
             Begin(now);
             try
             {
-                instance.Tick();
+                TickOne(instance);
             }
             finally
             {
@@ -195,6 +208,7 @@ namespace Loreman.Npc
         private void End()
         {
             _ticking = false;
+            FinishRound();
             if (!_removed) return;
             _removed = false;
             for (var i = _instances.Count - 1; i >= 0; i--)

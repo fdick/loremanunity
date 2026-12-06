@@ -196,13 +196,13 @@ Open *Tools → Loreman → Quest Monitor* (or the **Quest Monitor…** button o
 
 In Play Mode it draws again only when a quest system reports a change, so it costs nothing while nothing happens.
 
-## NPC brains (core, preview)
+## NPC brains (preview)
 
-**Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines.
+**Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines, and shows the core alone. For NPCs made in Loreman and put in a scene see **NPC From Loreman** and [NPCs in a scene](#npcs-in-a-scene).
 
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
-A scene component (`NpcBrain`), level of detail and saving are **not there yet**, and the API may change until they are.
+NPCs are put in a scene with the **`NPC Brain`** component ([NPCs in a scene](#npcs-in-a-scene)); a scheduler ticks far NPCs less often. Saving is **not there yet**, and the API may change until it is.
 
 ```csharp
 using Loreman.Npc;
@@ -271,7 +271,7 @@ Worth knowing:
 - `Remove` or `Restart` asked for during a tick of the instance happens when the tick is over; nothing more is entered, resumed or ticked until then, and after a restart the events not heard yet are still there.
 - A condition with a part that cannot be worked out (a quest that is not there, nobody to answer) is **false as a whole**, also under *not*.
 - Ids of states are their names and must differ within one brain (give an id to keep a key while renaming). A sub-brain is a C# function that fills a `SubBrain` state; pass it the variables it may write.
-- Sizes and speed: a running world allocates nothing per tick; an instance takes about 1 to 4 KB (frames for every state that can be active or suspended, a queue of 16 events). This version ticks every instance on every `Update`.
+- Sizes and speed: a running world allocates nothing per tick; an instance takes about 1 to 4 KB (frames for every state that can be active or suspended, a queue of 16 events). `world.Update` ticks the instances that are due: with every instance Active (the default) that is all of them on every update; see [the scheduler](#the-scheduler).
 
 **Reading the NPCs of a build.** The `.lorebuild` of Loreman holds the NPCs of the project (`npc/npc.bin`; the format is in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md)): what the game has to
 implement (actions, queries, events, markers), the programs (the brains of the NPCs, **already expanded**: the sub-brains put in with their arguments worked in, the layers of the bases laid over them, the same
@@ -379,6 +379,53 @@ A mistake in a setting of the NPCs (the group, the folder, the namespace; a name
 
 On a build machine: `-executeMethod Loreman.Dialogues.Editor.LoremanCli.GenerateNpcCode` (also `ApplyNpcRenames`, `RebindNpcIds`, `CleanUpNpcCode`); it exits with 1 when it cannot.
 
+### NPCs in a scene
+
+An NPC of Loreman is an object with an **`NPC Brain`**. The steps, from a build with NPCs (the sample **NPC From Loreman** has all of them done):
+
+1. Sync the build (the NPCs are imported) and generate the code (*Tools → Loreman → NPC → Generate code*), fill in the classes in `Actions/` and `Queries/`.
+2. Once, before the first NPC starts, tell the world where the classes are:
+   ```csharp
+   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+   private static void Boot() => NpcWorlds.UseTables(NpcActionRegistry.Actions, NpcActionRegistry.Queries);   // the table the generator wrote
+   ```
+3. *GameObject → Loreman → NPC* (an object with `NPC Brain` and `Transform Movement`). Pick the NPC. The inspector lists the **markers** its brain needs: give each an object on this NPC (*Markers*), or put an **`NPC Marker`** on an object of the scene (*GameObject → Loreman → NPC Marker*) and pick the marker: every NPC that is sent to it goes to the nearest.
+4. Play. The NPC is spawned when the object is enabled and taken out when it is disabled or destroyed. *Tools → Loreman → NPC → Check Scene* lists what is wrong: an NPC that is missing, a marker with no object, an action with no class, two NPCs with one instance id.
+
+| Component | What it does |
+|---|---|
+| `NpcBrain` | The NPC (`NpcReference` with a search box), its **instance id** (made by the editor, kept in the scene so that a saved game finds the NPC again; a copy of the object gets a new one), the **start class**, **parameter overrides** (a value for a parameter of the brain, instead of the one in Loreman), **marker bindings**, the events `OnSpawned` and `OnStateEntered(path)`. `Send("Alarm")` (works from a UnityEvent), `Send(NpcEvent)`, `Send(new AlarmEvent(true))`; `Instance`, `World`, `Definition`, `Spawned`, `Despawned`, `Attach`, `Detach` for code. It has no `Update` |
+| `NpcMarker` | An object that is a marker of Loreman for every NPC (`NpcMarkerReference`: a list of the markers of the project) |
+| `TransformMovement` | The simplest body (`IMovement`): slides the transform to a marker, an object or a point; switches its `Update` off when it has arrived. For a NavMeshAgent or an animator write another `IMovement`; the brain finds the first one on its object or below it (or give one with `brain.Movement = ...`) |
+| `NpcQuestAdapter` | Passes every change of a quest (`QuestSystemComponent` of the scene, or the shared system) to the NPCs as the built-in event `QuestChanged` (`quest`, `state`) |
+| `NpcDialogueAdapter` | Passes `DialoguePlayer.Ended` as the built-in event `DialogueEnded` (`dialogue`, `completed`) |
+| `NpcWorldRunner` | Made by itself: gives the worlds the time once a frame (the time of the game, so a pause stops the NPCs; *Unscaled Time* changes that). Nothing to put in a scene |
+
+`NpcWorlds` is the world of the game: `await NpcWorlds.GetAsync()` makes it on the first ask (it loads `LoremanNpcs`), `NpcWorlds.Default` is the world, `NpcWorlds.Created += world => ...` is the place to set its schedule or inventory, `UseQuestsAsync(quests)` gives it the quests, `Use` / `Add` / `CreateWorld(database)` are for a world of your own, `Tick(now)` for a game that has no runner. Entering Play Mode without a domain reload and closing the application are handled.
+
+**Events and who hears them.** `world.Send(instance, event)` and `brain.Send(...)` go to one NPC; `world.Broadcast(event, filter)` to those the filter lets through. Which NPCs hear a shout is the game's decision: `NpcHearing.Within(point, radius)` is the usual filter (an NPC whose position is not known hears it only if you say so). The adapters send the events the package knows by itself and may be limited to a radius.
+
+**Without a GameObject.** An instance needs none: `npcs.Get(reference).Spawn(world)` puts an NPC in the world, and a far one lives only in the core. What `MoveTo` means for an NPC with no body is up to its `IMovement`: `NpcBodylessMovement` walks it by distance and speed (or teleports it) and tells where it is, so that it can be found again when it is near; you give it where the markers are (`NpcTargetResolver`). A body (`INpcLocated`) or a movement tells a policy or a filter the position.
+
+#### The scheduler
+
+Every instance has a **tick class**; `world.Schedule` sets the rates and the budget.
+
+| Class | Ticked | For |
+|---|---|---|
+| `Active` | every update (`ActiveInterval`) | near the player, in a fight, in a dialogue |
+| `Near` | 5 times a second (`NearInterval` 0.2) | seen, but not important |
+| `Far` | once in 2 seconds (`FarInterval` 2) | far away |
+| `Asleep` | not at all | woken by an **event** sent to it, by a **timer**, or by a change of its class |
+
+- A class is given by `instance.TickClass = ...`, by `NpcBrain` (*Tick Class*: *From NPC* is the class Loreman names, Active when it names none), or by a **policy** of the game: `world.Schedule.LodPolicy = NpcLods.Around(() => player)` (`NpcDistanceLod`: Active within 15, Near within 40, Far farther, with a *hysteresis* of 2 so that an NPC on a border does not flap; set `ActiveRadius`, `NearRadius`, `FarRadius` and `Hysteresis`; a far radius makes the farthest sleep). Your own policy is an `INpcLodPolicy` (`Classify(instance, current)`); it is asked about a few instances in each update, all of them within `LodInterval` (0.5 s).
+- The instances of a class are **spread over its interval**: forty Near NPCs made in one frame do not tick together.
+- An instance that is **Asleep** is not ticked. A timer wakes it: the end of a `Wait`, a condition on the time in the state, the cooldown of a transition that waits, a movement that tells how long it will take (`INpcMovementEstimate`, `NpcBodylessMovement`); your own action says it with `SecondsToWake`. What is not timed (a quest, a query, a chance) is not looked at while it sleeps: tell it with an event. A kept event (`keepFor`) that nothing took is removed in a tick at its expiry, as for an Active NPC, and a walk that spent the 8 transitions of a tick goes on in the next one. The time it did not run reaches the action as one longer `dt`.
+- `Schedule.BudgetMilliseconds` (0: no limit) stops an update when its time is spent: those that did not get their turn go **first** in the next one and get the whole time as `dt` (`world.LastTicked`, `world.LastDeferred`). At least one instance is ticked in every update.
+- A tick, with all of it (every class, a policy, a budget, sleepers), allocates nothing.
+
+An NPC whose body moves by itself (`TransformMovement` moves every frame) but is ticked rarely notices that it has arrived only at its next tick: give such NPCs a class that fits (Far is for NPCs whose body is off the screen). **A body that moves by itself must estimate its arrival for the NPCs that sleep** (`INpcMovementEstimate.SecondsLeft`): `TransformMovement` does, except while it follows an object that moves; without it nothing wakes an Asleep NPC to see that the body has arrived.
+
 ## Timeline
 
 With the **Timeline** package (`com.unity.timeline` 1.6 or newer, optional: nothing here is compiled without it) a dialogue can be a clip.
@@ -423,6 +470,7 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 - **Inventory** (needs `com.unity.ugui`) — a ready inventory screen with the items of the demo build: slots with pictures, details, moving, adding, sorting, saving, language.
 - **Quests** — a walker goes through a town and moves two quest chains on through zones, with an interaction, a timer, a quest log and saving; it needs no input and no UI package. It brings a demo build of its own, `QuestTown.lorebuild`.
 - **NPC Basics** — the smallest NPC brain: a cube patrols between two points, rests, and reacts to an *Alarm* event by running to a spot and going back (the core only: `BrainBuilder`, `NpcWorld`, a minimal `IMovement`). It needs no build; its tests are inside the sample.
+- **NPC From Loreman** — NPCs made in Loreman, in a scene: `NPC Brain`, `NPC Marker` and `Transform Movement` components, a guard that patrols, is interrupted by an alarm and a talk and goes back, and sleeps at night. It brings a demo build of its own, `NpcGuard.lorebuild`, and the classes of the game written by hand.
 - **Timeline Dialogue** (needs `com.unity.timeline`) — a dialogue clip on a timeline: the hero walks up, the timeline waits while the guard talks, then the gate opens.
 
 The two UI samples show the usual way to make a screen: a `DialoguePlayer` on a GameObject plays the dialogue, and the screen only listens to its events.
@@ -436,6 +484,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 | `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `NpcBuildReader`, `BrainProgram`, `NpcWorld`, `NpcInstance`) |
 | `Loreman.Dialogues.Runtime` | Unity, Addressables, Localization | `DialogueLibrary` (loads every catalog; loading, reference counting), `IAssetLoader`/`IDialogueTextSource`/`IDialogueAudioSource` and their Addressables/Localization implementations, `DialogueConversation`, `DialogueService`, `DialogueReference` |
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
+| `Loreman.Dialogues.Runtime` — NPCs | Unity, Addressables, Localization | `NpcCatalog`, `NpcDatabase` / `LoremanNpcs`, `NpcReference`, `NpcWorlds` and `NpcWorldRunner`, `NpcBrain`, `NpcMarker`, `TransformMovement`, `NpcQuestAdapter` / `NpcDialogueAdapter`, `NpcLods`; the engine-free part (the whole of `Loreman.Npc`, the scheduler included) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
 | `Loreman.Dialogues.Timeline` | Unity, Timeline (only where `com.unity.timeline` ≥ 1.6 is installed) | `DialogueTrack`, `DialogueClip`, and `DialogueClipController` (the rules of a clip, tested with fakes) |
 | `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides about the running game; `QuestSceneScanner`, `QuestCatalogIndex` and `QuestSceneModel` about the open scenes; `QuestMonitorWindow` and `QuestSceneView` draw) |

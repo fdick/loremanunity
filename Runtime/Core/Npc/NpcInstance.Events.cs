@@ -77,6 +77,7 @@ namespace Loreman.Npc
                 }
             }
             _events[_eventCount++] = new EventSlot { Event = index, Serial = ++_lastSerial, SentAt = World.Now, Fields = fields };
+            World.Wake(this); // an instance that sleeps hears it at the next update
             return true;
         }
 

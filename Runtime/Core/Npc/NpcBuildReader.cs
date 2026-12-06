@@ -6,12 +6,19 @@ using Loreman.Dialogues;
 
 namespace Loreman.Npc
 {
-    /// <summary>How an NPC of a build is ticked by default (what Loreman's <c>tickClass</c> says; the scheduler that uses it comes later).</summary>
+    /// <summary>How often an NPC is ticked (<see cref="NpcInstance.TickClass"/>, <see cref="NpcWorld.Schedule"/>); what Loreman's <c>tickClass</c> of an NPC says is its default.</summary>
     public enum NpcTickClass : byte
     {
+        /// <summary>Every update.</summary>
         Active = 0,
+
+        /// <summary>5 times a second by default.</summary>
         Near = 1,
+
+        /// <summary>Once in 2 seconds by default.</summary>
         Far = 2,
+
+        /// <summary>Not at all: an event, a timer or a change of class wakes it.</summary>
         Asleep = 3,
     }
 
@@ -119,6 +126,28 @@ namespace Loreman.Npc
             var spawn = new NpcSpawn { NpcId = Id };
             foreach (var value in Values) spawn.SetKey(value.Key, value.Value);
             return spawn;
+        }
+
+        /// <summary>
+        /// The markers (their ids) the NPC is sent to or is given: its marker parameters and memory with the values this NPC gives them, and the markers named in its brain. What a scene has
+        /// to have a place for. Made anew on each call.
+        /// </summary>
+        /// <param name="overrides">Values an instance gives to variables (by key) instead of the ones of the NPC, or null.</param>
+        public IReadOnlyList<Guid> FindMarkers(IReadOnlyDictionary<long, NpcValue> overrides = null)
+        {
+            var found = new List<Guid>();
+            foreach (var variable in Program.Variables)
+            {
+                if (variable.Type != NpcValueType.Marker) continue;
+                var value = variable.Default;
+                foreach (var setting in Values)
+                    if (setting.Key == variable.Key) value = setting.Value;
+                if (overrides != null && overrides.TryGetValue(variable.Key, out var given)) value = given;
+                if (value.AsId != Guid.Empty && !found.Contains(value.AsId)) found.Add(value.AsId);
+            }
+            foreach (var constant in Program.Constants)
+                if (constant.Type == NpcValueType.Marker && constant.AsId != Guid.Empty && !found.Contains(constant.AsId)) found.Add(constant.AsId);
+            return found;
         }
 
         /// <summary>A new instance of the NPC in the world.</summary>

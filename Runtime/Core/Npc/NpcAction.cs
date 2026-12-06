@@ -44,6 +44,12 @@ namespace Loreman.Npc
         /// <summary>The interrupt is over and the action goes on.</summary>
         public virtual void OnResume(NpcContext ctx) { }
 
+        /// <summary>
+        /// For an instance that is <see cref="NpcTickClass.Asleep"/>: in how many seconds, counted from the last tick, the action needs one without anybody waking the instance. Positive infinity (the
+        /// default) says it does not: a sleeping instance is not ticked, and the time it did not run is given to <see cref="OnTick"/> as one longer <c>dt</c>. <c>Wait</c> says when it ends.
+        /// </summary>
+        public virtual float SecondsToWake(NpcContext ctx) => float.PositiveInfinity;
+
         /// <summary>For saving the world (a later version of the package calls it).</summary>
         public virtual void Save(INpcStateWriter writer) { }
 

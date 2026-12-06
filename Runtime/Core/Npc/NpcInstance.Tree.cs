@@ -163,6 +163,7 @@ namespace Loreman.Npc
 
         private void Step()
         {
+            _overBudget = false;
             if (!_started || _restartPending)
             {
                 _started = true;
@@ -174,6 +175,7 @@ namespace Loreman.Npc
             }
 
             var waiting = _lastSerial;
+            _heardUpTo = waiting;
 
             // 1. the events, one by one, in the order they came; each walk looks at the transitions that wait for none, too
             long done = 0;
@@ -289,6 +291,7 @@ namespace Loreman.Npc
             if (Halted) return;
             var state = Program.States[_frames[i].State];
             _frames[i].EnteredAt = World.Now;
+            RaiseEntered(_frames[i].State);
             foreach (var variable in state.ResetVariables) Write(variable, Program.Variables[variable].Default);
             foreach (var counter in state.LevelCounters) _fires[counter] = 0;
 
@@ -467,6 +470,7 @@ namespace Loreman.Npc
             var budget = _budgets[BudgetOf(target)];
             if (budget.Tick != _tick || budget.Used < NpcLimits.TransitionsPerTick) return Verdict.Fire;
             if (heard.Serial != 0) _carry = true; // the event is heard again on the next tick
+            _overBudget = true; // so is the rest of the walk, an event or not: an instance that sleeps must not wait for something else to wake it
             return Verdict.OverBudget;
         }
 
