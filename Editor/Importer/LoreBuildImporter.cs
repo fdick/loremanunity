@@ -8,8 +8,9 @@ namespace Loreman.Dialogues.Editor
 {
     /// <summary>Makes a .lorebuild file an asset of the project (with a summary in the inspector). Turning it into dialogues is <see cref="LoreBuildPostprocessor"/>'s job.</summary>
     // version 2: the builds are imported again after the update of the package, which brings the quests of a build that is already synced into the project
-    // version 3: the same for the NPCs of a build (the summary of the inspector counts them; the NPCs themselves are read by NpcBuildReader, they are not imported yet)
-    [ScriptedImporter(3, "lorebuild")]
+    // version 3: the same for the NPCs of a build (the summary of the inspector counts them; the sync makes their catalog and table of words, see UnitySyncTarget.WriteNpc)
+    // version 4: the same again, which brings the NPCs of a build that is already synced into the project (the sync imports them now)
+    [ScriptedImporter(4, "lorebuild")]
     public sealed class LoreBuildImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)

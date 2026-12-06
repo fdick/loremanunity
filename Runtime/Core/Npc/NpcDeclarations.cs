@@ -55,6 +55,15 @@ namespace Loreman.Npc
             Default = defaultValue;
         }
 
+        /// <summary>A parameter the build declares, with its id in Loreman (the code generator pins the name of its property to it).</summary>
+        public NpcParam(string name, NpcValueType type, NpcValue defaultValue, Guid id) : this(name, type, defaultValue)
+        {
+            Id = id;
+        }
+
+        /// <summary>The id of the parameter in Loreman; empty for one made in code. It does not change when the parameter is renamed.</summary>
+        public Guid Id { get; }
+
         public string Name { get; }
 
         public NpcValueType Type { get; }
@@ -68,12 +77,14 @@ namespace Loreman.Npc
     /// <summary>An action the game implements (an <see cref="NpcAction"/>), as a brain knows it: its name, parameters and named outcomes.</summary>
     public sealed class NpcActionType
     {
-        public NpcActionType(string name, NpcParam[] parameters = null, string[] outcomes = null, Guid? id = null, long signature = 0)
+        public NpcActionType(string name, NpcParam[] parameters = null, string[] outcomes = null, Guid? id = null, long signature = 0, Guid[] outcomeIds = null)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("An action needs a name.", nameof(name));
             Name = name;
             Params = Copy(parameters);
             Outcomes = Copy(outcomes);
+            OutcomeIds = Copy(outcomeIds);
+            if (OutcomeIds.Count != 0 && OutcomeIds.Count != Outcomes.Count) throw new ArgumentException("Every outcome needs an id, or none.", nameof(outcomeIds));
             Id = id ?? NpcKeys.IdFromName("action", name);
             Signature = signature;
             if (Params.Count > NpcLimits.ActionParams) throw new ArgumentException("An action has at most " + NpcLimits.ActionParams + " parameters.");
@@ -88,6 +99,9 @@ namespace Loreman.Npc
 
         /// <summary>Names that refine success; <c>Finish</c> transitions are drawn from them.</summary>
         public IReadOnlyList<string> Outcomes { get; }
+
+        /// <summary>The ids of the outcomes in Loreman, in the order of <see cref="Outcomes"/>; empty for an action made in code.</summary>
+        public IReadOnlyList<Guid> OutcomeIds { get; }
 
         /// <summary>Changes when the shape of the parameters or outcomes changes. 0: not checked (a declaration made in code).</summary>
         public long Signature { get; }
@@ -107,7 +121,7 @@ namespace Loreman.Npc
     /// <summary>A question to the game (an <see cref="INpcQuery"/>) that a condition may ask. It returns a value and has no side effects.</summary>
     public sealed class NpcQueryType
     {
-        public NpcQueryType(string name, NpcValueType result, NpcParam[] parameters = null, Guid? id = null)
+        public NpcQueryType(string name, NpcValueType result, NpcParam[] parameters = null, Guid? id = null, long signature = 0)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("A query needs a name.", nameof(name));
             if (result == NpcValueType.None || !NpcValueTypes.IsDefined(result)) throw new ArgumentException("A query returns a value.", nameof(result));
@@ -115,6 +129,7 @@ namespace Loreman.Npc
             Result = result;
             Params = NpcActionType.Copy(parameters);
             Id = id ?? NpcKeys.IdFromName("query", name);
+            Signature = signature;
             if (Params.Count > NpcLimits.ActionParams) throw new ArgumentException("A query has at most " + NpcLimits.ActionParams + " parameters.");
         }
 
@@ -126,6 +141,9 @@ namespace Loreman.Npc
 
         public IReadOnlyList<NpcParam> Params { get; }
 
+        /// <summary>Changes when the shape of the parameters or of the result changes. 0: not checked.</summary>
+        public long Signature { get; }
+
         public override string ToString() => Name;
     }
 
@@ -136,13 +154,14 @@ namespace Loreman.Npc
         /// <param name="fields">The payload.</param>
         /// <param name="keepFor">Seconds an event that no transition has taken stays in the queue. 0: it goes at the end of the tick that saw it.</param>
         /// <param name="id">The id in Loreman; made from the name when it is not given.</param>
-        public NpcEventType(string name, NpcParam[] fields = null, float keepFor = 0, Guid? id = null)
+        public NpcEventType(string name, NpcParam[] fields = null, float keepFor = 0, Guid? id = null, long signature = 0)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("An event needs a name.", nameof(name));
             Name = name;
             Fields = NpcActionType.Copy(fields);
             KeepFor = Math.Max(0, keepFor);
             Id = id ?? NpcKeys.IdFromName("event", name);
+            Signature = signature;
             if (Fields.Count > NpcLimits.EventFields) throw new ArgumentException("An event has at most " + NpcLimits.EventFields + " fields.");
             foreach (var field in Fields)
                 if (field.Type == NpcValueType.None) throw new ArgumentException("A field of an event needs a type.", nameof(fields));
@@ -155,6 +174,9 @@ namespace Loreman.Npc
         public IReadOnlyList<NpcParam> Fields { get; }
 
         public float KeepFor { get; }
+
+        /// <summary>Changes when the shape of the fields changes. 0: not checked.</summary>
+        public long Signature { get; }
 
         public int IndexOfField(string name)
         {

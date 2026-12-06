@@ -14,4 +14,4 @@ The scene is made of a cube, three flat cylinders (the points) and one object, *
 
 `Tests/` holds EditMode tests (they need the Test Framework package; without it they are not compiled): the brain builds, the NPC reaches the first point and then the second, and the alarm sends it away and back. They run without a scene.
 
-This is the core only. Reading the NPCs of a `.lorebuild` is in the package README (*NPC brains*); the `NpcBrain` component, code generation and the scheduler are not there yet, and the API may change until they are.
+This is the core only. Reading and importing the NPCs of a `.lorebuild` and generating the classes of their actions is in the package README (*NPC brains*); the `NpcBrain` component and the scheduler are not there yet, and the API may change until they are.

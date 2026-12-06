@@ -104,6 +104,18 @@ namespace Loreman.Dialogues.Tests
                 QuestTexts = texts;
             }
             public void RemoveQuests() => Log.Add("remove quests");
+
+            public string NpcHashValue = "";
+            public byte[] NpcCatalog;
+            public IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> NpcTexts;
+            public string NpcHash => NpcHashValue;
+            public void WriteNpc(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts)
+            {
+                Log.Add("npc " + manifest.npc.npcs);
+                NpcCatalog = catalog;
+                NpcTexts = texts;
+            }
+            public void RemoveNpc() => Log.Add("remove npc");
         }
 
         [Test]
@@ -347,6 +359,35 @@ namespace Loreman.Dialogues.Tests
             }
         }
 
+        // ── NPCs ──
+
+        [Test]
+        public void With_the_NPCs_left_out_the_rest_is_synced_and_the_NPCs_are_neither_written_nor_removed()
+        {
+            using (var file = LoreBuildFile.Open(NpcCodegenFixture.BuildPath))
+            {
+                var target = new FakeTarget();
+                var report = BuildSynchronizer.Run(file, target, includeNpc: false);
+                Assert.IsFalse(report.NpcWritten);
+                Assert.AreEqual(0, report.Npcs);
+                Assert.IsFalse(target.Log.Any(l => l.StartsWith("npc")), string.Join(",", target.Log));
+                CollectionAssert.Contains(target.Log, "catalog");
+                CollectionAssert.Contains(target.Log, "quests 6");
+
+                var withNpc = new FakeTarget();
+                Assert.IsTrue(BuildSynchronizer.Run(file, withNpc).NpcWritten);
+                CollectionAssert.Contains(withNpc.Log, "npc 4");
+            }
+            using (var file = SampleBuild.Open())
+            {
+                var older = new FakeTarget { Hash = file.Manifest.contentHash, NpcHashValue = "from an older build" };
+                BuildSynchronizer.Run(file, older, includeNpc: false);
+                Assert.IsFalse(older.Log.Contains("remove npc"), "a build without NPCs does not take them away while they are left out");
+                BuildSynchronizer.Run(file, older);
+                CollectionAssert.Contains(older.Log, "remove npc");
+            }
+        }
+
         private sealed class ThrowingTarget : ISyncTarget
         {
             public bool Ended;
@@ -365,6 +406,9 @@ namespace Loreman.Dialogues.Tests
             public string QuestsHash => "";
             public void WriteQuests(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts) { }
             public void RemoveQuests() { }
+            public string NpcHash => "";
+            public void WriteNpc(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts) { }
+            public void RemoveNpc() { }
         }
     }
 }

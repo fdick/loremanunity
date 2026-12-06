@@ -90,6 +90,12 @@ namespace Loreman.Npc
         /// <summary>The id of a reference: a quest, an item, a marker, ...</summary>
         public Guid Id(int index) => Get(index).AsId;
 
+        /// <summary>The marker of the project an argument names: the scene binds an object to it.</summary>
+        public NpcMarkerId Marker(int index) => new NpcMarkerId(Get(index).AsId);
+
+        /// <summary>A line of the project's words: the NpcDatabase of the game (Loreman.Npc, Runtime) turns it into the text of the language the player has.</summary>
+        public Loreman.Dialogues.TextKey Line(int index) => Get(index).AsLine;
+
         public object Entity(int index) => Get(index).AsEntity;
         public NpcPosition Position(int index) => Get(index).AsPosition;
 

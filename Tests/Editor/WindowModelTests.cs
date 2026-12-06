@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -238,8 +239,8 @@ namespace Loreman.Dialogues.Tests
             }
         }
 
-        [Test]
-        public void The_window_has_a_bound_field_for_every_setting_so_a_new_one_cannot_be_forgotten()
+        [UnityTest]
+        public IEnumerator The_window_has_a_bound_field_for_every_setting_so_a_new_one_cannot_be_forgotten()
         {
             // what Unity serializes and the inspector shows: [HideInInspector] and fields that are not serialized are left out
             var settings = new List<string>();
@@ -250,7 +251,14 @@ namespace Loreman.Dialogues.Tests
             var window = ShowWindow(); // a field is filled by the binding only once it is in a window
             try
             {
-                var fields = window.rootVisualElement.Q(LoremanWindow.SettingsBox).Query<PropertyField>().ToList();
+                // the fields bind one after another as the window is updated (with no graphics, in batch mode, that takes a few frames): wait for them, but not for ever
+                List<PropertyField> fields = null;
+                for (var frame = 0; frame < 300; frame++)
+                {
+                    fields = window.rootVisualElement.Q(LoremanWindow.SettingsBox).Query<PropertyField>().ToList();
+                    if (fields.Count > 0 && fields.All(f => f.childCount > 0)) break;
+                    yield return null;
+                }
                 CollectionAssert.IsEmpty(settings.Except(fields.Select(f => f.bindingPath)).ToList(), "settings without a field in the window");
                 foreach (var field in fields)
                     Assert.Greater(field.childCount, 0, field.bindingPath + " is not bound");

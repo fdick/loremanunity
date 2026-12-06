@@ -13,7 +13,7 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 ## The Loreman window
 
-*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), all the settings of the importer with problems said as you type (*General*: output folder; *Dialogues & voice-overs*: Addressables group, one bundle per dialogue, how the recordings are imported; *Items*: Addressables group, compressing the pictures; *Quests*: Addressables group; *Languages*: creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items and quests of the project. On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), all the settings of the importer with problems said as you type (*General*: output folder; *Dialogues & voice-overs*: Addressables group, one bundle per dialogue, how the recordings are imported; *Items*: Addressables group, compressing the pictures; *Quests*: Addressables group; *NPCs*: Addressables group, the folder and namespace of the NPC code, whether a sync makes it; *Languages*: creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items, quests and NPCs of the project (for the NPCs also the table of the classes the game has, and the buttons of the code generator). On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
@@ -26,7 +26,7 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
    - the **voice-overs**: the recordings are imported as `AudioClip`s under `Audio/{dialogue}/{language}/` and put in one Localization **asset table per dialogue** (`LoremanAudio_{id}`), a clip per language. They are imported as **game audio**, not as music: Vorbis, mono, quality 0.5, and streamed from disk when long (see *Size* below).
 4. Build Addressables as you do for the rest of the game (*Build Addressables on Player Build* is on by default in Addressables 2.x).
 
-   The items and the quests of the build become a small catalog each, with a string table for their words (see [Items](#items-and-the-inventory) and [Quests](#quests)).
+   The items, the quests and the NPCs of the build become a small catalog each, with a string table for their words (see [Items](#items-and-the-inventory), [Quests](#quests) and [Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
 
 Do not edit the generated assets: they are remade from the build. Commit them with the rest of the project (or generate them in CI with *Sync All Builds*).
 
@@ -201,7 +201,8 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 **Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines.
 
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
-(`NpcBuildReader`, below). Code generation, importing the NPCs into the project, a scene component, level of detail and saving are **not there yet**, and the API may change until they are.
+(`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
+A scene component (`NpcBrain`), level of detail and saving are **not there yet**, and the API may change until they are.
 
 ```csharp
 using Loreman.Npc;
@@ -296,8 +297,87 @@ using (var file = LoreBuildFile.Open(path))                                   //
 ```
 
 The names, descriptions and lines are keys of `texts/{language}/npc.bin` (`StringTableReader`): `NpcDefinition.Name`, `Description`, `SpeakerName` and the lines that actions are given (`Args.Get(0).AsLine`). The keys of
-the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, `BrainVariable.Key`) are made of the ids of Loreman, so they do not change when something is renamed or an heir overrides a state. Importing
-the NPCs into Addressables, generating the base classes of the actions and the `NpcBrain` component come in later versions.
+the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, `BrainVariable.Key`) are made of the ids of Loreman, so they do not change when something is renamed or an heir overrides a state.
+
+### Importing the NPCs and generating code
+
+**The import.** A sync (a build added or replaced, *Sync*, `LoremanCli.SyncAll`) makes, for each Loreman project with NPCs, in `Assets/Loreman/Generated/Npc/{project}/`:
+
+- `Npc.asset`, an `NpcCatalog`: the declarations, the programs and the NPCs of the build as they are (`npc/npc.bin`), parsed once when the game asks. Addressable `loreman/npc/{project}`, label `loreman.npc`, group *Loreman NPCs* (a setting);
+- one Unity Localization **string table** `LoremanNpc_{project}`: the names, descriptions and lines, a string for each language. A language an NPC is not translated into has none, and the game falls back to the language of the project.
+
+They are remade **only when the code of the NPC part of the build changed** (the hash of `npc.bin` and of all the NPC texts); a build without NPCs takes those of an older build away. A build whose NPC data breaks a rule of the core is refused before anything is written.
+The Loreman window has the section **NPCs in the project**: the NPCs, how many brain programs and declarations there are, the size of the data, and the table *declaration — class — status* below.
+
+**In the game:**
+
+```csharp
+using Loreman.Npc;
+
+var npcs = await LoremanNpcs.GetAsync();                     // the shared NpcDatabase: loads the catalogs and their words once, like LoremanQuests.GetAsync
+var registry = new NpcRegistry();
+NpcActionRegistry.Register(registry, npcs.DataOf(NpcActionRegistry.ProjectId), UnityNpcLog.Instance);   // the table the generator wrote (below): it binds the build of its own project
+var world = new NpcWorld(registry, UnityNpcLog.Instance);
+
+var guard = npcs.Get(guardReference).Spawn(world);           // guardReference: an NpcReference field of a component
+Debug.Log(npcs.NameOf(npcs.Get(guardReference)));            // in the language the player has
+```
+
+`NpcDatabase` lists `Actions`, `Queries`, `Events`, `Markers`, `Shared`, `Programs` and `Npcs` (of every project; `DataOf(projectId)` is the build of one), finds an NPC by id, `NpcReference` or name (`Get`, `TryGet`, `Find`), and gives `NameOf`, `DescriptionOf`, `SpeakerNameOf` and `TextOf(npc, line)` for the words. An **`NpcReference`** field in a
+component is picked from a list with a search box, like a `QuestReference`; it keeps only the id of the NPC in Loreman.
+
+**The code.** After a sync that brought other NPCs (setting *Generate NPC Code*; also *Tools → Loreman → NPC → Generate code*, the button in the window, and `LoremanCli.GenerateNpcCode` on a build machine) the package writes C# into the *NPC Code Folder* (`Assets/Loreman/Npc`):
+
+```
+Generated/   SleepActionBase.g.cs, NpcEvents.g.cs, NpcQueries.g.cs, NpcMemory.g.cs, NpcActionRegistry.g.cs   — written again every time
+             codegen.json                         ids → the C# names pinned to them (commit it)
+Actions/     SleepAction.cs                       made once, with a TODO, and never touched again
+Queries/     IsNightQuery.cs                      the same for a query
+```
+
+```csharp
+// Generated/SleepActionBase.g.cs
+[LoremanAction("0197…", signature: 0x4428F7D130877099L)]
+public abstract class SleepActionBase : NpcAction
+{
+    protected float Hours => Args.Float(0);                                  // the parameter "hours", typed
+    protected enum Outcomes { Woke = 0 }                                     // named results: return Succeed(ctx, Outcomes.Woke);
+}
+
+// Actions/SleepAction.cs — yours
+public sealed class SleepAction : SleepActionBase
+{
+    public override NpcStatus OnTick(NpcContext ctx, float dt) => NpcStatus.Failure; // TODO
+}
+```
+
+- **Properties** are made from the declared types: `bool`, `int` (Int and Enum: the number of the option), `float` (Float and Duration), `string`, `TextKey` (a line), `NpcMarkerId`, `Guid` (NPC, item, quest, chain, dialogue, speaker), `object` (an object of the game), `NpcPosition`.
+- **Events** are structs: `world.Send(npc, new AlarmEvent(loud: true))`. **Queries** are classes with a typed `Answer(ctx, out T result)`; their arguments are properties too. **`NpcMemory`** has typed keys: `NpcMemory.Markers.Gate`, `NpcMemory.Vars.Alert`, `NpcMemory.Params.Gate`, `NpcMemory.Shared.Weather`, read and written with `npc.Get(key)`, `npc.Set(key, value)`, `world.Get(key)`.
+- **Built-in actions and events** (`Wait`, `MoveTo`, `SetMemory`, `SendEvent`, the quest and item actions, `QuestChanged`, `DialogueEnded`) need no class.
+- `NpcActionRegistry` is a table, **no reflection** at run time (safe for IL2CPP stripping), and says which project it is for (`ProjectId`): `Register(registry, npcs.DataOf(NpcActionRegistry.ProjectId))` binds that project's declarations only. A class of yours needs a constructor without arguments. Only C# 9.
+- The names in the build must be names in C# (the server only takes those); anything else (a damaged build) makes the generator refuse with an error and write nothing. A name pinned in `codegen.json` that is no name, or is used twice, is made again from the name in Loreman, with a warning.
+- **Where the code lives** is decided by what is on the disk: the folder (the root one, or one directly below it) whose `codegen.json` has the id of the project. A project that has no code yet takes the root folder when nobody has put code there, else a folder of its own named after it (and its own namespace below the one of the settings); adding a second project never moves the first, and a renamed project finds its folder again by its id.
+
+**What a change in Loreman does to the code:**
+
+| in Loreman | the code |
+|---|---|
+| a rename of an action, parameter or outcome | the C# names **stay** (so your code keeps compiling). *Apply renames* (menu, window, `ApplyNpcRenames`) makes them follow; your classes that stand on the old names then stop compiling, which says what to rename |
+| a parameter added | a new property; your code keeps compiling |
+| a parameter removed | the property goes; the line of yours that used it does not compile, which is the signal |
+| a type changed | the type of the property changes |
+| an action deleted | the base class stays, marked `[Obsolete]`, **while your class stands on it** (and is not in the table); *Clean up* removes it, and your class too if you never changed it |
+
+A class of yours (`Actions/`, `Queries/`) is **never written again** once it exists, and a class that is somewhere else in the project is not made again. *Tools → Loreman → NPC → Generate code* shows nothing but the Console line; *Apply renames*, *Rebind ids* and *Clean up* ask first.
+
+**A class is missing or out of date.** The game does not crash. When the table is bound (`NpcActionRegistry.Register`, or `npcs.Bind(...)`) a declaration with no class, or with a class made for another shape of it (the signature differs: you synced a newer build and did not generate), is told **once** with an error in the Console; the states that use it fail
+and the NPC goes on, a condition that asks a query without a class is false. The table in the Loreman window shows each declaration, its class and the status (*ready*, *no class*, *out of date*, *found by name*, *class could not be made*, *class without a declaration*) and the report is `NpcBindReport`.
+
+**A copy of a Loreman project** gets new ids for everything, so the ids in your code no longer match. What is not found by id is looked for by its **name and shape** (the types of the parameters, the number of outcomes; exactly one must fit), with a warning, and works. A sync does **not** write over the code of another project (it cannot tell a copy from a second project): it says so in the Console, the window shows a note, and `SyncAll` exits with 1. *Rebind ids* (menu, window, `RebindNpcIds`) takes that code over to the new ids and keeps its C# names and your classes (a class that an earlier run made on its own for the new ids, and nobody wrote in, is dropped for it); *Generate code* by hand asks whether it is a copy, or makes a folder of its own for another project.
+
+A mistake in a setting of the NPCs (the group, the folder, the namespace; a namespace part may not be a keyword) stops only the NPC part of a sync: dialogues, items and quests are synced, the Console says what is wrong, and `SyncAll` exits with 1.
+
+On a build machine: `-executeMethod Loreman.Dialogues.Editor.LoremanCli.GenerateNpcCode` (also `ApplyNpcRenames`, `RebindNpcIds`, `CleanUpNpcCode`); it exits with 1 when it cannot.
 
 ## Timeline
 

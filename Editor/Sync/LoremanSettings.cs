@@ -59,6 +59,19 @@ namespace Loreman.Dialogues.Editor
         [Tooltip("The Addressables group of the quest catalogs.")]
         public string questsAddressablesGroup = "Loreman Quests";
 
+        [Header("NPCs")]
+        [Tooltip("The Addressables group of the NPC catalogs.")]
+        public string npcAddressablesGroup = "Loreman NPCs";
+
+        [Tooltip("The folder for the C# code Loreman makes from the NPC declarations. Generated/ is written again every time; Actions/ and Queries/ get a class for each declaration once and are never touched again: they are yours.")]
+        public string npcCodeFolder = "Assets/Loreman/Npc";
+
+        [Tooltip("The namespace of the generated code and of the classes it starts. Empty: none.")]
+        public string npcCodeNamespace = "Loreman.Npc.Game";
+
+        [Tooltip("Write the code again after a sync that brought other NPC declarations (it never touches your classes). Tools → Loreman → NPC → Generate code does it by hand.")]
+        public bool generateNpcCode = true;
+
         [Header("Languages")]
         [Tooltip("Make the Unity locales that the build has languages for and the project does not. Turn it off to fail instead.")]
         public bool createMissingLocales = true;
@@ -99,6 +112,11 @@ namespace Loreman.Dialogues.Editor
         public string QuestsFolder(Guid projectId) => outputFolder.TrimEnd('/') + "/Quests/" + projectId.ToString("N");
 
         public string QuestCatalogPath(Guid projectId) => QuestsFolder(projectId) + "/Quests.asset";
+
+        /// <summary>The NPCs of one Loreman project.</summary>
+        public string NpcFolder(Guid projectId) => outputFolder.TrimEnd('/') + "/Npc/" + projectId.ToString("N");
+
+        public string NpcCatalogPath(Guid projectId) => NpcFolder(projectId) + "/Npc.asset";
 
         public string TablesFolder => outputFolder.TrimEnd('/') + "/Localization";
 

@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Tables;
 using Loreman.Items;
+using Loreman.Npc;
 using Loreman.Quests;
 
 namespace Loreman.Dialogues.Editor
@@ -387,6 +388,47 @@ namespace Loreman.Dialogues.Editor
             AssetDatabase.DeleteAsset(path);
             DeleteCollection(LocalizationEditorSettings.GetStringTableCollection(LoremanNames.QuestsTable(_projectId)));
             var folder = _settings.QuestsFolder(_projectId);
+            if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
+        }
+
+        // ── NPCs ──
+
+        /// <summary>The code of the NPCs the project has now; empty when there are none, or when the catalog or its texts are gone, so that the next sync makes them again.</summary>
+        public string NpcHash
+        {
+            get
+            {
+                var path = _settings.NpcCatalogPath(_projectId);
+                var catalog = AssetDatabase.LoadAssetAtPath<NpcCatalog>(path);
+                if (catalog == null || !IsRegistered(path, LoremanNames.NpcCatalogAddress(_projectId))) return string.Empty;
+                if (LocalizationEditorSettings.GetStringTableCollection(LoremanNames.NpcTable(_projectId)) == null) return string.Empty;
+                return catalog.ContentHash ?? string.Empty;
+            }
+        }
+
+        public void WriteNpc(BuildManifest manifest, byte[] catalogBytes, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts)
+        {
+            LoremanSettings.EnsureFolder(_settings.NpcFolder(_projectId));
+            FillCollection(LoremanNames.NpcTable(_projectId), texts);
+
+            var path = _settings.NpcCatalogPath(_projectId);
+            var catalog = AssetDatabase.LoadAssetAtPath<NpcCatalog>(path);
+            var isNew = catalog == null;
+            if (isNew) catalog = ScriptableObject.CreateInstance<NpcCatalog>();
+            catalog.Populate(_projectId.ToString("D"), manifest.projectName, manifest.npc.hash, manifest.baseLanguage, catalogBytes);
+            if (isNew) AssetDatabase.CreateAsset(catalog, path);
+            else EditorUtility.SetDirty(catalog);
+            RegisterAddressableIn(path, LoremanNames.NpcCatalogAddress(_projectId), true, _settings.npcAddressablesGroup, LoremanNames.NpcCatalogLabel);
+        }
+
+        public void RemoveNpc()
+        {
+            var path = _settings.NpcCatalogPath(_projectId);
+            var guid = AssetDatabase.AssetPathToGUID(path);
+            if (!string.IsNullOrEmpty(guid)) AddressableAssetSettingsDefaultObject.GetSettings(false)?.RemoveAssetEntry(guid, false);
+            AssetDatabase.DeleteAsset(path);
+            DeleteCollection(LocalizationEditorSettings.GetStringTableCollection(LoremanNames.NpcTable(_projectId)));
+            var folder = _settings.NpcFolder(_projectId);
             if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
         }
 

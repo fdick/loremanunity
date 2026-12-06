@@ -1,0 +1,175 @@
+{
+    "version": 1,
+    "projectId": "0197a000-0000-7000-8000-000000000001",
+    "projectName": "NPC Basics",
+    "actions": [
+        {
+            "id": "0197a000-0000-7000-8000-000000000112",
+            "name": "Say",
+            "stem": "Say",
+            "signature": 4882106923979464753,
+            "shape": "Line|0",
+            "obsolete": false,
+            "stub": "8afc20f6c0959710",
+            "parameters": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001121",
+                    "name": "text",
+                    "member": "Text",
+                    "type": 6
+                }
+            ],
+            "outcomes": []
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000111",
+            "name": "Sleep",
+            "stem": "Sleep",
+            "signature": 4911447871481933977,
+            "shape": "Duration|1",
+            "obsolete": false,
+            "stub": "9c7b6c89fa4bbb42",
+            "parameters": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001111",
+                    "name": "hours",
+                    "member": "Hours",
+                    "type": 4
+                }
+            ],
+            "outcomes": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001112",
+                    "name": "Woke",
+                    "member": "Woke"
+                }
+            ]
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000113",
+            "name": "Talk",
+            "stem": "Talk",
+            "signature": 3390092806219165411,
+            "shape": "Dialogue|0",
+            "obsolete": false,
+            "stub": "f0ef83832e303107",
+            "parameters": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001131",
+                    "name": "dialogue",
+                    "member": "Dialogue",
+                    "type": 12
+                }
+            ],
+            "outcomes": []
+        }
+    ],
+    "queries": [
+        {
+            "id": "0197a000-0000-7000-8000-000000000131",
+            "name": "IsNight",
+            "stem": "IsNight",
+            "signature": 4874770164407343467,
+            "shape": "|Bool",
+            "obsolete": false,
+            "stub": "3321fafa9e9e86d7",
+            "result": 1,
+            "parameters": []
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000132",
+            "name": "Reputation",
+            "stem": "Reputation",
+            "signature": 1640860031806756647,
+            "shape": "Npc|Int",
+            "obsolete": false,
+            "stub": "693b1db29a6bc5bc",
+            "result": 2,
+            "parameters": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001321",
+                    "name": "with",
+                    "member": "With",
+                    "type": 8
+                }
+            ]
+        }
+    ],
+    "events": [
+        {
+            "id": "0197a000-0000-7000-8000-000000000121",
+            "name": "Alarm",
+            "stem": "Alarm",
+            "signature": 4099165676020260566,
+            "fields": [
+                {
+                    "id": "0197a000-0000-7000-8000-000000001211",
+                    "name": "loud",
+                    "member": "Loud",
+                    "type": 1
+                }
+            ]
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000122",
+            "name": "PlayerTalks",
+            "stem": "PlayerTalks",
+            "signature": 5126023766703587877,
+            "fields": []
+        }
+    ],
+    "markers": [
+        {
+            "id": "0197a000-0000-7000-8000-000000000103",
+            "name": "Bed",
+            "member": "Bed"
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000102",
+            "name": "Forge",
+            "member": "Forge"
+        },
+        {
+            "id": "0197a000-0000-7000-8000-000000000101",
+            "name": "Gate",
+            "member": "Gate"
+        }
+    ],
+    "variables": [
+        {
+            "key": "4239039624007779534",
+            "scope": "shared",
+            "name": "Weather",
+            "member": "Weather",
+            "type": 7
+        },
+        {
+            "key": "8338418262059321772",
+            "scope": "param",
+            "name": "gate",
+            "member": "Gate",
+            "type": 14
+        },
+        {
+            "key": "6876402273557433619",
+            "scope": "param",
+            "name": "shout",
+            "member": "Shout",
+            "type": 6
+        },
+        {
+            "key": "7130768114644131168",
+            "scope": "npc",
+            "name": "alert",
+            "member": "Alert",
+            "type": 1
+        },
+        {
+            "key": "5420604020573290202",
+            "scope": "npc",
+            "name": "lastLoud",
+            "member": "LastLoud",
+            "type": 1
+        }
+    ]
+}

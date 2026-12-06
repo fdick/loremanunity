@@ -224,6 +224,32 @@ namespace Loreman.Npc
             return instance.Enqueue(type.Id, null, 0);
         }
 
+        /// <summary>A typed event of the generated code (<c>world.Send(npc, new PlayerTalksEvent(player))</c>): it writes its fields straight into the queue, nothing is allocated.</summary>
+        public bool Send<TEvent>(NpcInstance instance, in TEvent message) where TEvent : struct, INpcEvent
+        {
+            if (instance == null || instance.World != this || instance.IsRemoved) return false;
+            var fields = SentFields;
+            var count = 0;
+            try
+            {
+                count = message.Write(fields);
+                return instance.Enqueue(message.EventId, fields, count);
+            }
+            finally
+            {
+                Array.Clear(fields, 0, Math.Max(count, 0)); // the scratch must not keep an object of the game alive
+            }
+        }
+
+        /// <summary>A typed event to every instance the filter lets through. Returns how many took it.</summary>
+        public int Broadcast<TEvent>(in TEvent message, Func<NpcInstance, bool> filter = null) where TEvent : struct, INpcEvent
+        {
+            var sent = 0;
+            for (var i = 0; i < _instances.Count; i++)
+                if ((filter == null || filter(_instances[i])) && Send(_instances[i], in message)) sent++;
+            return sent;
+        }
+
         /// <summary>Sends an event to every instance the filter lets through (which NPCs hear it is the business of the game). Returns how many took it.</summary>
         public int Broadcast(NpcEvent message, Func<NpcInstance, bool> filter = null)
         {
@@ -259,6 +285,25 @@ namespace Loreman.Npc
             _shared[slot] = NpcValueTypes.Convert(value, _shared[slot].Type);
         }
 
+        /// <summary>A shared variable by its key (<see cref="NpcVarKey{T}"/>); false when no brain spawned here has it.</summary>
+        internal bool TryGetSharedValue(long key, out NpcValue value)
+        {
+            if (_sharedKeys.TryGetValue(key, out var slot))
+            {
+                value = _shared[slot];
+                return true;
+            }
+            value = default;
+            return false;
+        }
+
+        internal bool TrySetSharedValue(long key, NpcValue value)
+        {
+            if (!_sharedKeys.TryGetValue(key, out var slot)) return false;
+            _shared[slot] = NpcValueTypes.Convert(value, _shared[slot].Type);
+            return true;
+        }
+
         internal NpcValue ReadShared(int slot) => _shared[slot];
 
         internal void WriteShared(int slot, NpcValue value) => _shared[slot] = value;
@@ -289,7 +334,10 @@ namespace Loreman.Npc
             {
                 var type = program.Actions[i];
                 if (!_registry.TryGetAction(type.Id, out var entry))
-                    Log.Error("Loreman: the brain “" + program.Name + "” uses the action " + type.Name + ", and no class is registered for it. Its states will fail.", null);
+                {
+                    if (!_registry.WasReported(type.Id))
+                        Log.Error("Loreman: the brain “" + program.Name + "” uses the action " + type.Name + ", and no class is registered for it. Its states will fail.", null);
+                }
                 else if (type.Signature != 0 && entry.Type.Signature != type.Signature)
                     Log.Error("Loreman: the class of the action " + type.Name + " was made for another shape of it than the brain “" + program.Name + "” has. Its states will fail.", null);
                 else
@@ -301,7 +349,7 @@ namespace Loreman.Npc
             for (var i = 0; i < program.Queries.Length; i++)
             {
                 binding.Queries[i] = _registry.FindQuery(program.Queries[i].Id);
-                if (binding.Queries[i] == null)
+                if (binding.Queries[i] == null && !_registry.WasReported(program.Queries[i].Id))
                     Log.Error("Loreman: the brain “" + program.Name + "” asks " + program.Queries[i].Name + ", and nobody is registered to answer. Its conditions will be false.", null);
             }
             _bindings[program] = binding;

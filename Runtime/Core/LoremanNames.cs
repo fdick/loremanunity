@@ -50,6 +50,15 @@ namespace Loreman.Dialogues
         /// <summary>The Unity Localization table (collection) that holds the names and descriptions of the quest chains and quests of a project, one string for each language.</summary>
         public static string QuestsTable(Guid projectId) => "LoremanQuests_" + projectId.ToString("N");
 
+        /// <summary>The Addressables label of the NPC catalogs. The game loads every catalog that has it: each build of a Loreman project has one.</summary>
+        public const string NpcCatalogLabel = "loreman.npc";
+
+        /// <summary>The address of the NPC catalog of a project: its declarations, programs and NPCs (<c>npc/npc.bin</c> of the build) in one asset.</summary>
+        public static string NpcCatalogAddress(Guid projectId) => "loreman/npc/" + projectId.ToString("N");
+
+        /// <summary>The Unity Localization table (collection) that holds the names, descriptions and lines of the NPCs of a project, one string for each language.</summary>
+        public static string NpcTable(Guid projectId) => "LoremanNpc_" + projectId.ToString("N");
+
         /// <summary>The address of the graph of a dialogue.</summary>
         public static string DialogueAddress(Guid dialogueId) => "loreman/dialogues/" + dialogueId.ToString("N");
 

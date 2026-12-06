@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Loreman.Npc;
 using UnityEditor;
 using UnityEditor.Localization;
 using UnityEditor.UIElements;
@@ -27,6 +29,7 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _dialogues;
         private VisualElement _items;
         private VisualElement _quests;
+        private VisualElement _npcs;
         private Label _status;
 
         [MenuItem("Tools/Loreman/Window", false, 1000)]
@@ -87,6 +90,11 @@ namespace Loreman.Dialogues.Editor
             _quests = new VisualElement();
             root.Add(_quests);
 
+            root.Add(Section("NPCs in the project"));
+            root.Add(new Button(() => NpcCodegenEditor.GenerateAll(CodegenMode.Generate, true)) { text = "Generate code", tooltip = "Makes the C# classes of the NPC declarations (also Tools → Loreman → NPC → Generate code). Your own classes are never changed.", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
+            _npcs = new VisualElement();
+            root.Add(_npcs);
+
             root.Bind(_settingsObject);
             root.TrackSerializedObjectValue(_settingsObject, _ =>
             {
@@ -120,6 +128,10 @@ namespace Loreman.Dialogues.Editor
             box.Add(Field(nameof(LoremanSettings.itemsAddressablesGroup)));
             box.Add(Field(nameof(LoremanSettings.compressItemIcons)));
             box.Add(Field(nameof(LoremanSettings.questsAddressablesGroup)));
+            box.Add(Field(nameof(LoremanSettings.npcAddressablesGroup)));
+            box.Add(Field(nameof(LoremanSettings.npcCodeFolder)));
+            box.Add(Field(nameof(LoremanSettings.npcCodeNamespace)));
+            box.Add(Field(nameof(LoremanSettings.generateNpcCode)));
             box.Add(Field(nameof(LoremanSettings.createMissingLocales)));
             box.Add(Field(nameof(LoremanSettings.localeOverrides)));
             return box;
@@ -168,6 +180,7 @@ namespace Loreman.Dialogues.Editor
             ShowDialogues(catalogs);
             ShowItems();
             ShowQuests();
+            ShowNpcs();
         }
 
         private VisualElement BuildCard(BuildInfo build)
@@ -356,6 +369,111 @@ namespace Loreman.Dialogues.Editor
             _quests.Add(summary);
             _quests.Add(list);
             Show(string.Empty);
+        }
+
+        private void ShowNpcs()
+        {
+            NpcLocator.Invalidate();
+            _npcs.Clear();
+            var catalogs = NpcLocator.FindCatalogs();
+            if (catalogs.Count == 0)
+            {
+                _npcs.Add(new Label("No NPCs synced. Build the project in Loreman with the NPCs included.") { style = { opacity = 0.7f } });
+                return;
+            }
+            foreach (var (_, catalog) in catalogs) _npcs.Add(NpcCard(catalog, catalogs.Count > 1));
+
+            var all = NpcLocator.FindAll();
+            var shown = all;
+            var summary = new Label { style = { marginBottom = 2, opacity = 0.75f } };
+            var list = new ListView(shown, 20, () => new Label(), (element, i) => ((Label)element).text = shown[i].FullName + (shown[i].Info.Length > 0 ? "   (" + shown[i].Info + ")" : string.Empty))
+            {
+                selectionType = SelectionType.None,
+                showBorder = true,
+            };
+
+            void Show(string query)
+            {
+                shown = NpcSearch.Filter(all, query);
+                list.itemsSource = shown;
+                list.style.height = Mathf.Clamp(shown.Count * 20 + 4, 44, 220);
+                list.Rebuild();
+                summary.text = string.IsNullOrWhiteSpace(query) ? $"{all.Count} NPC(s)" : $"{shown.Count} of {all.Count} NPC(s)";
+            }
+
+            var search = new ToolbarSearchField { style = { width = Length.Auto(), marginBottom = 4 } };
+            search.RegisterValueChangedCallback(e => Show(e.newValue));
+            _npcs.Add(search);
+            _npcs.Add(summary);
+            _npcs.Add(list);
+            Show(string.Empty);
+        }
+
+        /// <summary>One project's NPCs: what is in the build, the commands of the code generator, and the table “declaration — class — status”.</summary>
+        private VisualElement NpcCard(Loreman.Npc.NpcCatalog catalog, bool severalProjects)
+        {
+            var card = Card();
+            if (severalProjects)
+                card.Add(new Label(string.IsNullOrEmpty(catalog.ProjectName) ? "Project" : catalog.ProjectName) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
+            NpcBuildData data;
+            try
+            {
+                data = catalog.Data;
+            }
+            catch (DialogueFormatException e)
+            {
+                card.Add(new HelpBox("The NPC data is damaged: " + e.Message + " Sync the build again.", HelpBoxMessageType.Error));
+                return card;
+            }
+
+            card.Add(new Label($"{data.Npcs.Count} NPC(s) · {data.Programs.Count} brain program(s) · {data.Actions.Count} action(s), {data.Queries.Count} query(ies), {data.Events.Count} event(s), {data.Markers.Count} marker(s) · {catalog.ByteCount / 1024f:0.#} KB")
+                { style = { opacity = 0.75f, whiteSpace = WhiteSpace.Normal, marginBottom = 4 } });
+
+            var remark = NpcCodegenEditor.Remark(_settings, catalog);
+            if (remark != null) card.Add(new HelpBox(remark, HelpBoxMessageType.Warning));
+
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 4 } };
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.Generate)) { text = "Generate code" });
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.ApplyRenames)) { text = "Apply renames", tooltip = "A rename in Loreman keeps the C# names. This makes them follow; the classes of your game that stand on the old names must be renamed by you." });
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.RebindIds)) { text = "Rebind ids", tooltip = "For a copy of a Loreman project (it has new ids): takes the code over to them, by the name and the shape of each declaration." });
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.CleanUp)) { text = "Clean up", tooltip = "Removes the base classes of deleted declarations, and your classes that stand on them when you did not change them." });
+            card.Add(row);
+
+            var report = NpcBindingTable.Check(data, catalog.ProjectGuid);
+            if (report.Rows.Count == 0)
+            {
+                card.Add(new Label("The build declares nothing the game has to implement.") { style = { opacity = 0.7f } });
+                return card;
+            }
+            card.Add(NpcTableRow("Declaration", "Class", "Status", null, true));
+            foreach (var r in report.Rows)
+            {
+                var color = r.Status == NpcBindStatus.Ready ? new Color(0.35f, 0.75f, 0.4f)
+                    : r.Status == NpcBindStatus.Rebound || r.Status == NpcBindStatus.Unused ? new Color(0.9f, 0.65f, 0.2f) : new Color(0.9f, 0.4f, 0.35f);
+                var line = NpcTableRow((r.IsQuery ? "query " : "action ") + r.Name, r.ClassName ?? "—", NpcBindingTable.StatusText(r.Status), color, false);
+                if (r.Message.Length > 0) line.tooltip = r.Message;
+                card.Add(line);
+            }
+            return card;
+        }
+
+        private static VisualElement NpcTableRow(string declaration, string className, string status, Color? color, bool header)
+        {
+            var line = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 1 } };
+            var weight = header ? FontStyle.Bold : FontStyle.Normal;
+            line.Add(new Label(declaration) { style = { width = Length.Percent(36), unityFontStyleAndWeight = weight, overflow = Overflow.Hidden } });
+            line.Add(new Label(className) { style = { width = Length.Percent(32), unityFontStyleAndWeight = weight, overflow = Overflow.Hidden } });
+            var statusLabel = new Label(status) { style = { flexGrow = 1, unityFontStyleAndWeight = weight } };
+            if (color.HasValue) statusLabel.style.color = color.Value;
+            line.Add(statusLabel);
+            return line;
+        }
+
+        private void RunCodegen(Loreman.Npc.NpcCatalog catalog, CodegenMode mode)
+        {
+            var ok = NpcCodegenEditor.Generate(catalog, _settings, mode, true);
+            _status.text = ok ? "NPC code: see the Console for what was done." : "NPC code: nothing was written, or it did not finish (see the Console).";
+            Refresh();
         }
 
         // ── actions ──

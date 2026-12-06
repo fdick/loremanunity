@@ -24,6 +24,7 @@ namespace Loreman.Npc
 
         private readonly Dictionary<Guid, ActionEntry> _actions = new Dictionary<Guid, ActionEntry>();
         private readonly Dictionary<Guid, INpcQuery> _queries = new Dictionary<Guid, INpcQuery>();
+        private readonly HashSet<Guid> _reported = new HashSet<Guid>();
 
         public NpcRegistry()
         {
@@ -50,6 +51,17 @@ namespace Loreman.Npc
         /// <summary>A query as a function; returning <c>default</c> means that it cannot be answered.</summary>
         public NpcRegistry Register(NpcQueryType type, Func<NpcContext, NpcArgs, NpcValue> query) =>
             Register(type, new FunctionQuery(query ?? throw new ArgumentNullException(nameof(query))));
+
+        /// <summary>
+        /// A declaration whose missing or out-of-date class was told already (by <see cref="NpcBinder"/>, when the game loaded): a world does not say it again for every program that uses it.
+        /// </summary>
+        public NpcRegistry MarkReported(Guid declaration)
+        {
+            _reported.Add(declaration);
+            return this;
+        }
+
+        internal bool WasReported(Guid declaration) => _reported.Contains(declaration);
 
         internal bool TryGetAction(Guid id, out ActionEntry entry) => _actions.TryGetValue(id, out entry);
 

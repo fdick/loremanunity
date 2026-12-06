@@ -19,18 +19,27 @@ namespace Loreman.Dialogues.Editor
             {
                 var settings = LoremanSettings.GetOrCreate();
                 var issues = SettingsValidator.Validate(settings);
-                if (SettingsValidator.HasErrors(issues))
+                // a mistake in a setting stops the sync; one in a setting of the NPCs stops only what the NPCs need (the dialogues, items and quests are synced)
+                if (SettingsValidator.HasErrorsOutsideNpc(issues))
                 {
                     foreach (var issue in issues)
-                        if (issue.Severity == IssueSeverity.Error) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Window)");
+                        if (issue.Severity == IssueSeverity.Error && !SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Window)");
                     return null;
                 }
+                var importNpc = !SettingsValidator.BlocksNpcImport(issues);
+                var makeCode = importNpc && !SettingsValidator.BlocksNpcCode(issues);
+                foreach (var issue in issues)
+                    if (issue.Severity == IssueSeverity.Error && SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Window)");
                 using (var file = LoreBuildFile.Open(Path.GetFullPath(assetPath)))
                 {
                     if (!Guid.TryParse(file.Manifest.projectId, out var projectId))
                         throw new DialogueFormatException("The build has no valid project id.");
-                    var report = BuildSynchronizer.Run(file, new UnitySyncTarget(settings, projectId), force);
-                    Debug.Log($"{report} ({assetPath})");
+                    var report = BuildSynchronizer.Run(file, new UnitySyncTarget(settings, projectId), force, importNpc);
+                    report.NpcSkipped = !importNpc && file.Manifest.npc != null && file.Manifest.npc.IsPresent;
+                    Debug.Log($"{report} ({assetPath})" + (report.NpcSkipped ? " The NPCs were left out: a setting of them is wrong." : string.Empty));
+                    // The classes of the game stand on the declarations of the NPCs: when those were written, the code made from them is made again (it never touches the game's own classes).
+                    if (report.NpcWritten && settings.generateNpcCode)
+                        report.NpcCodeFailed = !makeCode || !NpcCodegenEditor.AfterSync(settings, projectId);
                     return report;
                 }
             }

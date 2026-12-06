@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Loreman.Items;
+using Loreman.Npc;
 using Loreman.Quests;
 
 namespace Loreman.Dialogues.Editor
@@ -95,6 +96,15 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The build has no quests: the project's quests of an older build go.</summary>
         void RemoveQuests();
+
+        /// <summary>The code of the NPCs of the build the project has now (empty when it has none).</summary>
+        string NpcHash { get; }
+
+        /// <summary>Makes the NPCs of the project this: the catalog (<c>npc/npc.bin</c>) and their texts (by language). What the project had of its NPCs before is replaced.</summary>
+        void WriteNpc(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts);
+
+        /// <summary>The build has no NPCs: the project's NPCs of an older build go.</summary>
+        void RemoveNpc();
     }
 
     /// <summary>What a sync did.</summary>
@@ -129,6 +139,24 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The quests of an older build were removed.</summary>
         public bool QuestsRemoved { get; internal set; }
 
+        /// <summary>How many NPCs the project has after the sync (0 when the build has none).</summary>
+        public int Npcs { get; internal set; }
+
+        /// <summary>How many programs they run.</summary>
+        public int NpcPrograms { get; internal set; }
+
+        /// <summary>The NPCs were written (they are new or changed): the code made from their declarations may be out of date.</summary>
+        public bool NpcWritten { get; internal set; }
+
+        /// <summary>The NPCs of an older build were removed.</summary>
+        public bool NpcRemoved { get; internal set; }
+
+        /// <summary>The NPCs were left as they were because a setting of them is wrong (the rest was synced).</summary>
+        public bool NpcSkipped { get; internal set; }
+
+        /// <summary>The code of the NPC declarations was asked for (the setting) after the sync and could not be made: say so to whoever runs the sync.</summary>
+        public bool NpcCodeFailed { get; internal set; }
+
         /// <summary>The build is the one the project already has: nothing was written.</summary>
         public bool WasUpToDate { get; internal set; }
 
@@ -137,7 +165,8 @@ namespace Loreman.Dialogues.Editor
                 ? "Loreman: up to date."
                 : $"Loreman: synced — dialogues: {Added} added, {Updated} updated, {Removed} removed, {Unchanged} unchanged"
                   + (ItemsWritten ? $"; items: {Items} written" : ItemsRemoved ? "; items: removed" : Items > 0 ? $"; items: {Items} unchanged" : "")
-                  + (QuestsWritten ? $"; quests: {Quests} in {QuestChains} chain(s) written" : QuestsRemoved ? "; quests: removed" : QuestChains > 0 ? $"; quests: {Quests} unchanged" : "") + ".";
+                  + (QuestsWritten ? $"; quests: {Quests} in {QuestChains} chain(s) written" : QuestsRemoved ? "; quests: removed" : QuestChains > 0 ? $"; quests: {Quests} unchanged" : "")
+                  + (NpcWritten ? $"; NPCs: {Npcs} with {NpcPrograms} program(s) written" : NpcRemoved ? "; NPCs: removed" : Npcs > 0 ? $"; NPCs: {Npcs} unchanged" : "") + ".";
     }
 
     /// <summary>
@@ -146,7 +175,8 @@ namespace Loreman.Dialogues.Editor
     /// </summary>
     public static class BuildSynchronizer
     {
-        public static SyncReport Run(LoreBuildFile file, ISyncTarget target, bool force = false)
+        /// <param name="includeNpc">False: the NPCs of the build are neither written nor removed (a setting of theirs is wrong), and the rest goes on.</param>
+        public static SyncReport Run(LoreBuildFile file, ISyncTarget target, bool force = false, bool includeNpc = true)
         {
             var manifest = file.Manifest;
             var languages = new List<string>();
@@ -156,6 +186,7 @@ namespace Loreman.Dialogues.Editor
             var plan = SyncPlan.Compute(manifest.dialogues, target.ExistingDialogues());
             var hasItems = manifest.items != null && manifest.items.IsPresent;
             var hasQuests = manifest.quests != null && manifest.quests.IsPresent;
+            var hasNpc = includeNpc && manifest.npc != null && manifest.npc.IsPresent;
             var report = new SyncReport
             {
                 Quests = hasQuests ? manifest.quests.count : 0,
@@ -165,11 +196,14 @@ namespace Loreman.Dialogues.Editor
                 Removed = plan.ToRemove.Count,
                 Unchanged = plan.Unchanged,
                 Items = hasItems ? manifest.items.count : 0,
+                Npcs = hasNpc ? manifest.npc.npcs : 0,
+                NpcPrograms = hasNpc ? manifest.npc.programs : 0,
             };
             // up to date: the dialogues are as the build has them, and so are the items and the quests (their code is the same, or neither has any)
             var itemsAreUpToDate = hasItems ? target.ItemsHash == manifest.items.hash : string.IsNullOrEmpty(target.ItemsHash);
             var questsAreUpToDate = hasQuests ? target.QuestsHash == manifest.quests.hash : string.IsNullOrEmpty(target.QuestsHash);
-            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate && questsAreUpToDate)
+            var npcIsUpToDate = !includeNpc || (hasNpc ? target.NpcHash == manifest.npc.hash : string.IsNullOrEmpty(target.NpcHash));
+            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate && questsAreUpToDate && npcIsUpToDate)
             {
                 report.WasUpToDate = true;
                 return report;
@@ -227,6 +261,20 @@ namespace Loreman.Dialogues.Editor
             report.QuestsWritten = writeQuests;
             report.QuestsRemoved = removeQuests;
 
+            // And the NPCs: read and checked now (a program that breaks a rule of the core is refused as damaged data), written when their code changed.
+            var writeNpc = hasNpc && (force || target.NpcHash != manifest.npc.hash);
+            var removeNpc = includeNpc && !hasNpc && !string.IsNullOrEmpty(target.NpcHash);
+            byte[] npcCatalog = null;
+            Dictionary<string, IReadOnlyList<StringTableEntry>> npcTexts = null;
+            if (writeNpc)
+            {
+                npcCatalog = file.Read(manifest.npc.catalog);
+                NpcBuildReader.Read(npcCatalog);
+                npcTexts = ReadTexts(file, languages, LoreBuildFile.NpcTextsPath);
+            }
+            report.NpcWritten = writeNpc;
+            report.NpcRemoved = removeNpc;
+
             target.Begin();
             try
             {
@@ -238,6 +286,8 @@ namespace Loreman.Dialogues.Editor
                 if (removeItems) target.RemoveItems();
                 if (writeQuests) target.WriteQuests(manifest, questsCatalog, questTexts);
                 if (removeQuests) target.RemoveQuests();
+                if (writeNpc) target.WriteNpc(manifest, npcCatalog, npcTexts);
+                if (removeNpc) target.RemoveNpc();
                 target.WriteCatalog(manifest);
             }
             finally

@@ -279,9 +279,10 @@ namespace Loreman.Npc
                     var parameters = new List<NpcParam>();
                     for (var n = Count(d, 19, "parameters"); n > 0; n--) parameters.Add(ReadParam(d));
                     var outcomes = new List<string>();
+                    var outcomeIds = new List<Guid>();
                     for (var n = Count(d, 17, "outcomes"); n > 0; n--)
                     {
-                        ReadGuid(d); // (the id of an outcome is for the code that is made from the catalog)
+                        outcomeIds.Add(ReadGuid(d));
                         outcomes.Add(d.ReadString());
                     }
                     var result = (NpcValueType)d.ReadByte();
@@ -289,17 +290,17 @@ namespace Loreman.Npc
                     switch (kind)
                     {
                         case KindAction:
-                            var action = new NpcActionType(name, parameters.ToArray(), outcomes.ToArray(), id, signature);
+                            var action = new NpcActionType(name, parameters.ToArray(), outcomes.ToArray(), id, signature, outcomeIds.ToArray());
                             actions.Add(action);
                             types[id] = action;
                             break;
                         case KindQuery:
-                            var query = new NpcQueryType(name, result, parameters.ToArray(), id);
+                            var query = new NpcQueryType(name, result, parameters.ToArray(), id, signature);
                             queries.Add(query);
                             queryTypes[id] = query;
                             break;
                         case KindEvent:
-                            var type = new NpcEventType(name, parameters.ToArray(), keepFor, id);
+                            var type = new NpcEventType(name, parameters.ToArray(), keepFor, id, signature);
                             events.Add(type);
                             eventTypes[id] = type;
                             break;
@@ -429,10 +430,10 @@ namespace Loreman.Npc
 
         private static NpcParam ReadParam(BinaryReader r)
         {
-            ReadGuid(r); // (the id of a parameter is for the code that is made from the catalog)
+            var id = ReadGuid(r); // (the code generator pins the name of the property of a parameter to it)
             var name = r.ReadString();
             var type = (NpcValueType)r.ReadByte();
-            return r.ReadByte() == 1 ? new NpcParam(name, type, ReadValue(r)) : new NpcParam(name, type);
+            return r.ReadByte() == 1 ? new NpcParam(name, type, ReadValue(r), id) : new NpcParam(name, type, default, id);
         }
 
         private static NpcRange ReadRange(BinaryReader r) => new NpcRange(BinaryFormat.ReadVarInt(r), BinaryFormat.ReadVarInt(r));
