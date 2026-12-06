@@ -278,6 +278,8 @@ implement (actions, queries, events, markers), the programs (the brains of the N
 for NPCs that differ only in the values of their parameters) and the NPCs that run them. `NpcBuildReader.Read` turns it into the same `BrainProgram`s `BrainBuilder` makes, through the same checks of the core, so
 a program that breaks a rule of it is refused as damaged data (`DialogueFormatException`).
 
+**Sub-brains and heirs need nothing else on this side.** The server puts a sub-brain in where it stands (its parameters worked into the states) and lays the layers of the bases and of the NPC over the brain before it writes the program, so an NPC that is an heir (with states it overrides, disables or adds) is one more program in the file, with the save keys of the base on the states it kept, and the game runs it like any other. An edit of a sub-brain or of a base brain reaches every NPC that has it in the next build. The tests `NpcLayersTests` tick two builds of such a project (`Tests/Fixtures/npc-stage7.lorebuild`, `npc-stage7-edited.lorebuild`) and show the behaviour of each NPC before and after the edit.
+
 ```csharp
 using (var file = LoreBuildFile.Open(path))                                   // Editor: the .lorebuild is read by the editor tools
 {
@@ -491,7 +493,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*
-(they read the builds in `Tests/Fixtures`, `sample.lorebuild`, `demo.lorebuild` and `npc.lorebuild` among them made by Loreman's own tests). The scripts that make and check the sample scenes are in `Tools~/SampleScenes`.
+(they read the builds in `Tests/Fixtures`, `sample.lorebuild`, `demo.lorebuild`, `npc.lorebuild` and the `npc-stage7*.lorebuild` files among them made by Loreman's own tests, which keep the same bytes there: `LOREMAN_UNITY_FIXTURES` names this folder for them). The scripts that make and check the sample scenes are in `Tools~/SampleScenes`.
 
 ## Limits of the first version
 
