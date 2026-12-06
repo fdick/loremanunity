@@ -40,6 +40,10 @@ namespace Loreman.Dialogues.Editor
 
         public static string QuestTextsPath(string language) => "texts/" + language + "/quests.bin";
 
+        public const string NpcPath = "npc/npc.bin";
+
+        public static string NpcTextsPath(string language) => "texts/" + language + "/npc.bin";
+
         public static LoreBuildFile Open(string path)
         {
             // FileShare.ReadWrite: Loreman or the browser may still be finishing the file

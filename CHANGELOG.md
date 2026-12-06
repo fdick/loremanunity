@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0
+
+- **NPCs from a `.lorebuild` (preview).** The build of Loreman now carries the NPCs of the project (`npc/npc.bin`, a table of their texts for each language `texts/{language}/npc.bin`; the format is in `Documentation~/BUILD_FORMAT.md`), and `NpcBuildReader` reads it into the core's own types (`Loreman.Npc`, no Unity inside):
+  - the **declarations** the game implements as `NpcActionType` / `NpcQueryType` / `NpcEventType` (with the signature of the shape, so a class made for another shape is told from the one of the build), markers and shared variables: `NpcBuildData.FindAction("Sleep")`;
+  - the **programs**: each brain is already expanded by Loreman (sub-brains put in with their arguments worked in, the layers of the bases laid over it, equal programs shared), and goes through the same checks of the core as one built with `BrainBuilder`; one that breaks a rule is refused as damaged data (`DialogueFormatException`);
+  - the **NPCs** (`NpcDefinition`): id, name, description, speaker, tick class (`NpcTickClass`), template flag, the program and the values they give to its parameters and memory (`NewSpawn()`, `Spawn(world)`).
+  - Keys of states, transitions and variables are made of ids, so they survive renames and overrides of an heir. Fields a later version adds at the end of a record are skipped.
+  - Damaged data cannot ask for more than it holds: a count is held to the bytes left of its record, and a value an NPC gives must be for a variable its program has, of its type.
+- `NpcSpawn.SetKey(key, value)` gives a value to a variable by its key (how the NPCs of a build give theirs).
+- The inspector of a `.lorebuild` counts its NPCs; the importer is version 3, so builds already in a project are imported again. Importing the NPCs into Addressables, code generation and the `NpcBrain` component come later.
+- Tests: `NpcBuildReaderTests` read `Tests/Fixtures/npc.lorebuild` (the build of Loreman's “NPC Basics” sample) and run its guard for a few ticks (a patrol by a sub-brain with parameters, sleeping at night, an alarm and a talk that interrupt and return); damaged data is refused.
+
 ## 0.12.0
 
 - **NPC brains: the core (preview).** The first part of the NPC module: a state graph runtime with no Unity inside (namespace `Loreman.Npc`, in `Loreman.Dialogues.Core`). Brains are built in code with `BrainBuilder`; reading them from a `.lorebuild`, code generation, the scene component, level of detail and saving come in later versions, and the API may still change until then. See *NPC brains (core, preview)* in the README.

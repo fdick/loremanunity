@@ -72,6 +72,26 @@ namespace Loreman.Dialogues.Editor
         public bool IsPresent => !string.IsNullOrEmpty(catalog);
     }
 
+    /// <summary>The NPCs of a build (<c>npc/npc.bin</c>, read by <see cref="Loreman.Npc.NpcBuildReader"/>). A build without NPCs has an empty <see cref="catalog"/>.</summary>
+    [Serializable]
+    public sealed class ManifestNpc
+    {
+        public string catalog;
+        public string hash;
+
+        /// <summary>How many programs: NPCs whose brains come out the same share one.</summary>
+        public int programs;
+
+        public int npcs;
+
+        /// <summary>How many actions, queries, events, markers and shared variables the catalog declares.</summary>
+        public int declarations;
+
+        public int texts;
+
+        public bool IsPresent => !string.IsNullOrEmpty(catalog);
+    }
+
     [Serializable]
     public sealed class BuildManifest
     {
@@ -88,5 +108,6 @@ namespace Loreman.Dialogues.Editor
         public List<ManifestDialogue> dialogues = new List<ManifestDialogue>();
         public ManifestItems items = new ManifestItems();
         public ManifestQuests quests = new ManifestQuests();
+        public ManifestNpc npc = new ManifestNpc();
     }
 }

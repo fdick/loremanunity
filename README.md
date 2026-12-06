@@ -198,8 +198,8 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 
 ## NPC brains (core, preview)
 
-A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code**.
-Reading the brains drawn in Loreman from a `.lorebuild`, code generation, a scene component, level of detail and saving are **not there yet**, and the API may change until they are.
+A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
+(`NpcBuildReader`, below). Code generation, importing the NPCs into the project, a scene component, level of detail and saving are **not there yet**, and the API may change until they are.
 
 ```csharp
 using Loreman.Npc;
@@ -270,6 +270,33 @@ Worth knowing:
 - Ids of states are their names and must differ within one brain (give an id to keep a key while renaming). A sub-brain is a C# function that fills a `SubBrain` state; pass it the variables it may write.
 - Sizes and speed: a running world allocates nothing per tick; an instance takes about 1 to 4 KB (frames for every state that can be active or suspended, a queue of 16 events). This version ticks every instance on every `Update`.
 
+**Reading the NPCs of a build.** The `.lorebuild` of Loreman holds the NPCs of the project (`npc/npc.bin`; the format is in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md)): what the game has to
+implement (actions, queries, events, markers), the programs (the brains of the NPCs, **already expanded**: the sub-brains put in with their arguments worked in, the layers of the bases laid over them, the same
+for NPCs that differ only in the values of their parameters) and the NPCs that run them. `NpcBuildReader.Read` turns it into the same `BrainProgram`s `BrainBuilder` makes, through the same checks of the core, so
+a program that breaks a rule of it is refused as damaged data (`DialogueFormatException`).
+
+```csharp
+using (var file = LoreBuildFile.Open(path))                                   // Editor: the .lorebuild is read by the editor tools
+{
+    NpcBuildData data = NpcBuildReader.Read(file.Read(file.Manifest.npc.catalog));
+
+    // The code behind the declarations: register it for the declared types of the build (their signature says which shape of the action a class was made for)
+    var registry = new NpcRegistry()
+        .Register(data.FindAction("Sleep"), () => new SleepAction())
+        .Register(data.FindQuery("IsNight"), (ctx, args) => NpcValue.Bool(MyGame.IsNight));
+    var world = new NpcWorld(registry, new UnityNpcLog());
+
+    NpcDefinition guard = data.FindNpc(guardId);                              // an NPC of Loreman, by its id
+    var spawn = guard.NewSpawn();                                             // its id and its values (the gate it guards, ...)
+    spawn.Movement = new GuardLegs();
+    NpcInstance npc = world.Spawn(guard.Program, spawn);
+}
+```
+
+The names, descriptions and lines are keys of `texts/{language}/npc.bin` (`StringTableReader`): `NpcDefinition.Name`, `Description`, `SpeakerName` and the lines that actions are given (`Args.Get(0).AsLine`). The keys of
+the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, `BrainVariable.Key`) are made of the ids of Loreman, so they do not change when something is renamed or an heir overrides a state. Importing
+the NPCs into Addressables, generating the base classes of the actions and the `NpcBrain` component come in later versions.
+
 ## Timeline
 
 With the **Timeline** package (`com.unity.timeline` 1.6 or newer, optional: nothing here is compiled without it) a dialogue can be a clip.
@@ -323,7 +350,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 
 | Assembly | Knows | Holds |
 |---|---|---|
-| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `BrainProgram`, `NpcWorld`, `NpcInstance`) |
+| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `NpcBuildReader`, `BrainProgram`, `NpcWorld`, `NpcInstance`) |
 | `Loreman.Dialogues.Runtime` | Unity, Addressables, Localization | `DialogueLibrary` (loads every catalog; loading, reference counting), `IAssetLoader`/`IDialogueTextSource`/`IDialogueAudioSource` and their Addressables/Localization implementations, `DialogueConversation`, `DialogueService`, `DialogueReference` |
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
@@ -332,7 +359,7 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*
-(they read the builds in `Tests/Fixtures`, `sample.lorebuild` and `demo.lorebuild` among them made by Loreman's own tests). The scripts that make and check the sample scenes are in `Tools~/SampleScenes`.
+(they read the builds in `Tests/Fixtures`, `sample.lorebuild`, `demo.lorebuild` and `npc.lorebuild` among them made by Loreman's own tests). The scripts that make and check the sample scenes are in `Tools~/SampleScenes`.
 
 ## Limits of the first version
 

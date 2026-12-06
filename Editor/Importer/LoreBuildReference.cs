@@ -9,6 +9,7 @@ namespace Loreman.Dialogues.Editor
         public string projectName;
         public int itemCount;
         public int questCount;
+        public int npcCount;
         public string contentHash;
         public string builtAt;
         public string baseLanguage;

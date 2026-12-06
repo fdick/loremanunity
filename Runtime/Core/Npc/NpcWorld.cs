@@ -7,6 +7,7 @@ namespace Loreman.Npc
     /// <summary>What a new <see cref="NpcInstance"/> starts with. Everything may be left out.</summary>
     public sealed class NpcSpawn
     {
+        internal readonly List<KeyValuePair<long, NpcValue>> ByKey = new List<KeyValuePair<long, NpcValue>>();
         internal readonly List<KeyValuePair<string, NpcValue>> ByName = new List<KeyValuePair<string, NpcValue>>();
         internal readonly List<KeyValuePair<NpcVar, NpcValue>> ByHandle = new List<KeyValuePair<NpcVar, NpcValue>>();
 
@@ -34,6 +35,13 @@ namespace Loreman.Npc
         public NpcSpawn Set(NpcVar variable, NpcValue value)
         {
             ByHandle.Add(new KeyValuePair<NpcVar, NpcValue>(variable, value));
+            return this;
+        }
+
+        /// <summary>A value for a variable by its key (<see cref="BrainVariable.Key"/>): how the NPCs of a build give theirs. A key the program does not have is passed over.</summary>
+        public NpcSpawn SetKey(long variableKey, NpcValue value)
+        {
+            ByKey.Add(new KeyValuePair<long, NpcValue>(variableKey, value));
             return this;
         }
     }
@@ -127,6 +135,7 @@ namespace Loreman.Npc
                 instance.NpcId = spawn.NpcId;
                 instance.Movement = spawn.Movement;
                 instance.UserData = spawn.UserData;
+                foreach (var pair in spawn.ByKey) instance.SetKey(pair.Key, pair.Value);
                 foreach (var pair in spawn.ByName) instance.Set(pair.Key, pair.Value);
                 foreach (var pair in spawn.ByHandle) instance.Set(pair.Key, pair.Value);
             }

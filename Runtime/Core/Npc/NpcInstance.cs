@@ -89,6 +89,13 @@ namespace Loreman.Npc
             else throw new ArgumentException("The brain “" + Program.Name + "” has no variable " + variable.Name + ".", nameof(variable));
         }
 
+        /// <summary>Writes a variable by its key; a program that has no such variable (the build changed) is passed over.</summary>
+        internal void SetKey(long key, NpcValue value)
+        {
+            var index = Program.FindVariable(key);
+            if (index >= 0) Write(index, value);
+        }
+
         private int Index(string variable)
         {
             var index = Program.FindVariable(variable);

@@ -8,7 +8,8 @@ namespace Loreman.Dialogues.Editor
 {
     /// <summary>Makes a .lorebuild file an asset of the project (with a summary in the inspector). Turning it into dialogues is <see cref="LoreBuildPostprocessor"/>'s job.</summary>
     // version 2: the builds are imported again after the update of the package, which brings the quests of a build that is already synced into the project
-    [ScriptedImporter(2, "lorebuild")]
+    // version 3: the same for the NPCs of a build (the summary of the inspector counts them; the NPCs themselves are read by NpcBuildReader, they are not imported yet)
+    [ScriptedImporter(3, "lorebuild")]
     public sealed class LoreBuildImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -28,6 +29,7 @@ namespace Loreman.Dialogues.Editor
                     reference.speakerCount = m.speakers.Count;
                     reference.itemCount = m.items != null && m.items.IsPresent ? m.items.count : 0;
                     reference.questCount = m.quests != null && m.quests.IsPresent ? m.quests.count : 0;
+                    reference.npcCount = m.npc != null && m.npc.IsPresent ? m.npc.npcs : 0;
                 }
             }
             catch (Exception e)
@@ -58,6 +60,7 @@ namespace Loreman.Dialogues.Editor
             EditorGUILayout.LabelField("Speakers", r.speakerCount.ToString());
             EditorGUILayout.LabelField("Items", r.itemCount.ToString());
             EditorGUILayout.LabelField("Quests", r.questCount.ToString());
+            EditorGUILayout.LabelField("NPCs", r.npcCount.ToString());
             EditorGUILayout.LabelField("Languages", string.Join(", ", r.languages) + "  (base: " + r.baseLanguage + ")");
             EditorGUILayout.LabelField("Content", r.contentHash);
             EditorGUILayout.Space();
