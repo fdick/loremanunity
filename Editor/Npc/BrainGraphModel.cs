@@ -67,6 +67,9 @@ namespace Loreman.Dialogues.Editor
         public string Title = string.Empty;
         public string Subtitle = string.Empty;
 
+        /// <summary>The arguments of its action, a line each, for the tooltip; empty without any.</summary>
+        public string Details = string.Empty;
+
         // ── now ──
 
         public BrainGraphMark Mark;
@@ -77,6 +80,9 @@ namespace Loreman.Dialogues.Editor
         public NpcFrameStatus Status;
         public bool Breakpoint;
         public bool Selected;
+
+        /// <summary>An “At any time” or a “Back” whose arrows are all chips at their states: it is not drawn unless one of them is picked or pointed at.</summary>
+        public bool Hidden;
 
         /// <summary>The NPC is in it, put it aside, can go to it from where it is, or the person picked it: what the focus does not dim.</summary>
         public bool Relevant;
@@ -99,10 +105,32 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The state it is checked in: the one it leaves, or the level of “any state”.</summary>
         public int Owner;
 
+        /// <summary>What it waits for, short.</summary>
         public string Label = string.Empty;
 
-        /// <summary>The curve (a cubic Bézier) and where its words stand.</summary>
-        public Vector2 P0, P1, P2, P3, LabelAt;
+        /// <summary>What is written on it: the label, or what its chip says.</summary>
+        public string Words = string.Empty;
+
+        /// <summary>The line from end to end, as points. For a chip: the line it stands for, drawn when the arrow is picked or pointed at.</summary>
+        public Vector2[] Path;
+
+        /// <summary>A way found around what stands between the ends (else a plain curve).</summary>
+        public bool Routed;
+
+        /// <summary>The line from end to end would be long: a chip with a short arrow stands at the state instead (an “At any time” or a “Back”).</summary>
+        public bool Chip;
+
+        /// <summary>Where the chip is; empty without one.</summary>
+        public Rect ChipRect;
+
+        /// <summary>The short arrow between the chip and its state.</summary>
+        public Vector2[] ChipLine;
+
+        /// <summary>How many times bigger the words of the chip may be drawn when zoomed out before they cover another chip.</summary>
+        public float ChipRoom = 1;
+
+        /// <summary>Where its words stand (the middle of them).</summary>
+        public Vector2 LabelAt;
 
         // ── now ──
 
@@ -119,10 +147,29 @@ namespace Loreman.Dialogues.Editor
 
         public int Version;
 
-        public Vector2 PointAt(float t)
+        /// <summary>The line that is always drawn.</summary>
+        public Vector2[] Line => Chip ? ChipLine : Path;
+
+        /// <summary>A point of <see cref="Line"/>: 0 its start, 1 its end, by length.</summary>
+        public Vector2 PointAt(float t) => Along(Line, t);
+
+        public static float Length(Vector2[] line)
         {
-            var u = 1 - t;
-            return u * u * u * P0 + 3 * u * u * t * P1 + 3 * u * t * t * P2 + t * t * t * P3;
+            var length = 0f;
+            for (var i = 1; i < line.Length; i++) length += Vector2.Distance(line[i - 1], line[i]);
+            return length;
+        }
+
+        private static Vector2 Along(Vector2[] line, float t)
+        {
+            var left = Length(line) * Mathf.Clamp01(t);
+            for (var i = 1; i < line.Length; i++)
+            {
+                var step = Vector2.Distance(line[i - 1], line[i]);
+                if (left <= step && step > 0) return Vector2.Lerp(line[i - 1], line[i], left / step);
+                left -= step;
+            }
+            return line[line.Length - 1];
         }
 
         public override string ToString() => From?.Title + " → " + To?.Title + " (" + Label + ")";
@@ -178,9 +225,27 @@ namespace Loreman.Dialogues.Editor
         private const int ColumnsInABand = 8;
         private const int RowsInAColumn = 10;
         private const int LabelLength = 24;
+
+        // a name is why the label is read: it gets more room than an id would
+        private const int NamedLabelLength = 34;
+
+        // an “At any time” or “Back” arrow longer than this, or with more bends, becomes a chip
+        private const float NearLength = 260;
+        private const int NearBends = 2;
+
+        // the chip and the arrow between it and its state
+        private const float ChipArrow = 18;
+        private const float ChipHeight = 18;
+
+        // the search for ways is bounded: past these the arrows are plain curves, as they all once were
+        private const int SearchSteps = 1500000;
+        private const int RoutedLevelSize = 220;
+        private const float CornerRadius = 12;
+        private const float Bow = 22;
         private const double FlashSeconds = 1.2;
 
         private BrainGraphNode[] _states;
+        private NpcNameResolver _names;
         private readonly Dictionary<int, BrainGraphNode> _any = new Dictionary<int, BrainGraphNode>();
         private readonly Dictionary<int, BrainGraphNode> _back = new Dictionary<int, BrainGraphNode>();
         private BrainGraphEdge[] _edges;
@@ -220,7 +285,8 @@ namespace Loreman.Dialogues.Editor
         /// <summary>Whether the words of an arrow are drawn. With focus (and an NPC that is somewhere) only the arrows that can fire now, one just taken and the picked one speak; the others say theirs when hovered.</summary>
         public bool ShowsLabel(BrainGraphEdge edge, float zoom, bool focus)
         {
-            if (edge.Label.Length == 0) return false;
+            if (edge.Chip) return zoom >= (edge.Selected ? 0.24f : 0.3f); // the chip is the arrow
+            if (edge.Words.Length == 0) return false;
             if (edge.Selected) return zoom >= 0.24f;
             if (!focus || !HasActive) return zoom >= 0.5f;
             return zoom >= 0.4f && (edge.Current || edge.Flash > 0);
@@ -240,10 +306,11 @@ namespace Loreman.Dialogues.Editor
 
         /// <param name="places">The places of the states by their keys, as the build brought them, or null.</param>
         /// <param name="conditionOf">The condition of a transition in words, for the label of one that waits for nothing else; null: “if …”.</param>
-        public static BrainGraphModel Build(BrainProgram program, IReadOnlyDictionary<long, Vector2> places = null, Func<int, string> conditionOf = null)
+        /// <param name="names">What the arguments of the actions are named by; null: by their short ids.</param>
+        public static BrainGraphModel Build(BrainProgram program, IReadOnlyDictionary<long, Vector2> places = null, Func<int, string> conditionOf = null, NpcNameResolver names = null)
         {
             if (program == null) throw new ArgumentNullException(nameof(program));
-            var model = new BrainGraphModel { Program = program, Places = places };
+            var model = new BrainGraphModel { Program = program, Places = places, _names = names };
             model.PlaceEverything();
             model.Connect(conditionOf);
             return model;
@@ -296,6 +363,12 @@ namespace Loreman.Dialogues.Editor
                 {
                     var index = state.FirstChild + c;
                     var node = Make(Program.State(index), new Rect(origin + level.Children[c], sizes[index]), depth);
+                    if (Program.State(index).Action != null)
+                    {
+                        // before “uninterruptible”, which Make appends
+                        node.Subtitle = BrainWords.Action(Program, index, _names) + node.Subtitle.Substring(Program.State(index).Action.Name.Length);
+                        node.Details = BrainWords.Arguments(Program, index, _names);
+                    }
                     _states[index] = node;
                     (node.Kind == BrainGraphNodeKind.Frame ? Frames : Blocks).Add(node);
                 }
@@ -546,10 +619,19 @@ namespace Loreman.Dialogues.Editor
 
         // ── the arrows ──
 
+        // what the arrows of one level (or from a level to an exit around it) must go around
+        private sealed class Scope
+        {
+            public readonly List<BrainGraphNode> Nodes = new List<BrainGraphNode>();
+            public Rect Bounds;
+            public readonly List<BrainGraphEdge> Edges = new List<BrainGraphEdge>();
+        }
+
         private void Connect(Func<int, string> conditionOf)
         {
             var edges = new List<BrainGraphEdge>(Program.TransitionCount);
             var lanes = new Dictionary<(BrainGraphNode, BrainGraphNode), int>();
+            var laneOf = new Dictionary<BrainGraphEdge, int>();
             for (var i = 0; i < Program.TransitionCount; i++)
             {
                 var t = Program.Transition(i);
@@ -562,12 +644,252 @@ namespace Loreman.Dialogues.Editor
                 {
                     Transition = i, Kind = t.Kind, From = from, To = to, Owner = t.Kind == NpcTransitionKind.Global ? t.Level : t.From, Label = LabelOf(t, conditionOf),
                 };
-                Route(edge, lane);
+                edge.Words = edge.Label;
+                laneOf[edge] = lane;
                 edges.Add(edge);
             }
             _edges = edges.ToArray();
             _flashUntil = new double[Program.TransitionCount];
-            PlaceLabels();
+            var scopes = Scopes();
+            var budget = new BrainGraphRouter.Budget(SearchSteps);
+            ChooseChips(scopes, laneOf, budget);
+            var chips = PlaceChips(scopes);
+            Lines(scopes, laneOf, chips, budget);
+            PlaceLabels(scopes);
+        }
+
+        private List<Scope> Scopes()
+        {
+            var scopes = new Dictionary<(int, int), Scope>();
+            var list = new List<Scope>();
+            foreach (var edge in _edges)
+            {
+                var t = Program.Transition(edge.Transition);
+                var inner = t.Level;
+                var outer = t.To > 0 ? Program.State(t.To).Parent : inner;
+                if (!scopes.TryGetValue((inner, outer), out var scope))
+                {
+                    scopes[(inner, outer)] = scope = new Scope();
+                    list.Add(scope);
+                    var skip = -1;
+                    for (var level = inner; level >= 0; level = Program.State(level).Parent)
+                    {
+                        var state = Program.State(level);
+                        for (var c = state.FirstChild; c < state.FirstChild + state.ChildCount; c++)
+                            if (c != skip) scope.Nodes.Add(_states[c]);
+                        if (_any.TryGetValue(level, out var any)) scope.Nodes.Add(any);
+                        if (_back.TryGetValue(level, out var back)) scope.Nodes.Add(back);
+                        if (level == outer) break;
+                        skip = level; // the frame around the arrows is no obstacle of theirs
+                    }
+                    // inside the frame of the level, under its name
+                    var frame = outer == 0 ? new Rect(Vector2.zero, Size) : _states[outer].Rect;
+                    scope.Bounds = outer == 0 ? frame : Rect.MinMaxRect(frame.xMin + 3, frame.yMin + FrameHeader - 18, frame.xMax - 3, frame.yMax - 3);
+                }
+                scope.Edges.Add(edge);
+            }
+            return list;
+        }
+
+        // a marker whose arrows would be long gives each of them a chip; one with only near ones keeps its lines
+        private void ChooseChips(List<Scope> scopes, Dictionary<BrainGraphEdge, int> laneOf, BrainGraphRouter.Budget budget)
+        {
+            var far = new HashSet<BrainGraphNode>();
+            var marked = new List<(BrainGraphEdge Edge, BrainGraphNode Marker)>();
+            var kept = new HashSet<BrainGraphNode>();
+            var none = new List<Rect>();
+            foreach (var scope in scopes)
+            {
+                BrainGraphRouter router = null;
+                foreach (var edge in scope.Edges)
+                {
+                    var any = edge.From.Kind == BrainGraphNodeKind.AnyState;
+                    var back = edge.To.Kind == BrainGraphNodeKind.Back;
+                    if (!any && !back) continue;
+                    var bends = Line(scope, edge, laneOf[edge], none, ref router, budget, out var corners);
+                    if (corners != null) edge.Path = BrainGraphRouter.Rounded(corners, CornerRadius);
+                    if (any && back)
+                    {
+                        // from one marker to the other: there is no state to put a chip at
+                        kept.Add(edge.From);
+                        kept.Add(edge.To);
+                        continue;
+                    }
+                    var marker = any ? edge.From : edge.To;
+                    marked.Add((edge, marker));
+                    if (bends > NearBends || BrainGraphEdge.Length(edge.Path) > NearLength) far.Add(marker);
+                }
+            }
+            foreach (var (edge, marker) in marked)
+            {
+                if (!far.Contains(marker)) continue;
+                edge.Chip = true;
+                var label = edge.Label;
+                edge.Words = edge.From.Kind == BrainGraphNodeKind.AnyState
+                    ? label.Length > 0 ? "Any time: " + label : "Any time"
+                    : label.Length > 0 ? label + " → Back" : "→ Back";
+                marker.Hidden = !kept.Contains(marker);
+            }
+        }
+
+        // Chips stand where they cover the least: beside their state when there is room, else above or below it. Several of one state are stacked.
+        private List<Rect> PlaceChips(List<Scope> scopes)
+        {
+            var chips = new List<Rect>();
+            foreach (var scope in scopes)
+            {
+                foreach (var edge in scope.Edges)
+                {
+                    if (!edge.Chip) continue;
+                    var incoming = edge.From.Kind == BrainGraphNodeKind.AnyState;
+                    var node = incoming ? edge.To : edge.From;
+                    var size = new Vector2(LabelSize(edge.Words).x, ChipHeight);
+                    var best = float.MaxValue;
+                    // left, above, below, right for what comes in; right, below, above, left for what goes out
+                    var sides = incoming ? new[] { 2, 3, 1, 0 } : new[] { 0, 1, 3, 2 };
+                    for (var k = 0; k < 6 && best > 0; k++)
+                        for (var s = 0; s < sides.Length && best > 0; s++)
+                        {
+                            var (chip, nearBlock, nearChip) = ChipAt(node.Rect, size, sides[s], k);
+                            // a later side or a higher stack only wins by covering less
+                            var cost = Cover(scope, node, chip, chips) + (Cover(scope, node, Around(nearChip, nearBlock), chips) > 0 ? 200 : 0);
+                            if (cost > 0) cost += s + k * 4;
+                            if (cost >= best) continue;
+                            best = cost;
+                            edge.ChipRect = chip;
+                            edge.ChipLine = incoming ? new[] { nearChip, nearBlock } : new[] { nearBlock, nearChip };
+                        }
+                    edge.LabelAt = edge.ChipRect.center;
+                    chips.Add(edge.ChipRect);
+                }
+            }
+            foreach (var edge in _edges)
+            {
+                if (!edge.Chip) continue;
+                var near = new Rect(edge.ChipRect.x - 30, edge.ChipRect.y - ChipHeight, edge.ChipRect.width + 60, ChipHeight * 3);
+                var crowded = 0;
+                foreach (var chip in chips)
+                    if (chip.Overlaps(near)) crowded++;
+                edge.ChipRoom = crowded > 1 ? 1.15f : 2;
+            }
+            return chips;
+        }
+
+        // side: 0 right, 1 below, 2 left, 3 above; k: its place in the stack
+        private static (Rect Chip, Vector2 NearBlock, Vector2 NearChip) ChipAt(Rect block, Vector2 size, int side, int k)
+        {
+            var step = k * (ChipHeight + 3);
+            var anchor = block.yMin + Mathf.Min(block.height * 0.5f, CardHeight * 0.5f);
+            // under or over the block: from a quarter in, the line at the left of the chip
+            var x = block.xMin + Mathf.Min(24, block.width * 0.25f);
+            switch (side)
+            {
+                case 0:
+                {
+                    var y = anchor + step;
+                    return (new Rect(block.xMax + ChipArrow, y - size.y * 0.5f, size.x, size.y), new Vector2(block.xMax, y), new Vector2(block.xMax + ChipArrow, y));
+                }
+                case 2:
+                {
+                    var y = anchor + step;
+                    return (new Rect(block.xMin - ChipArrow - size.x, y - size.y * 0.5f, size.x, size.y), new Vector2(block.xMin, y), new Vector2(block.xMin - ChipArrow, y));
+                }
+                case 1:
+                    return (new Rect(x - 12, block.yMax + ChipArrow + step, size.x, size.y), new Vector2(x, block.yMax), new Vector2(x, block.yMax + ChipArrow + step));
+                default:
+                    return (new Rect(x - 12, block.yMin - ChipArrow - size.y - step, size.x, size.y), new Vector2(x, block.yMin), new Vector2(x, block.yMin - ChipArrow - step));
+            }
+        }
+
+        private static Rect Around(Vector2 a, Vector2 b) => Rect.MinMaxRect(Mathf.Min(a.x, b.x) - 3, Mathf.Min(a.y, b.y) + 1, Mathf.Max(a.x, b.x) + 3, Mathf.Max(a.y, b.y) - 1);
+
+        private float Cover(Scope scope, BrainGraphNode node, Rect rect, List<Rect> chips)
+        {
+            if (rect.width <= 0 || rect.height <= 0) return 0;
+            var area = 0f;
+            foreach (var other in scope.Nodes)
+                if (other != node && !other.Hidden) area += Overlap(rect, other.Rect);
+            area += Overlap(rect, node.Rect);
+            foreach (var chip in chips) area += Overlap(rect, chip);
+            foreach (var start in Starts) area += Overlap(rect, new Rect(start.From.x - 6, start.From.y - 6, start.To.x - start.From.x + 6, 12));
+            // the names of the frames around
+            foreach (var frame in Frames) area += Overlap(rect, new Rect(frame.Rect.x, frame.Rect.y, Mathf.Min(150, frame.Rect.width), 38));
+            // out of the frame of the level costs more than anything in it
+            var outside = rect.width * rect.height - Overlap(rect, scope.Bounds);
+            if (outside > 1) area += outside * 4; // (less is the rounding of the sum)
+            return area;
+        }
+
+        private static float Overlap(Rect a, Rect b)
+        {
+            var w = Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin);
+            var h = Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin);
+            return w > 0 && h > 0 ? w * h : 0;
+        }
+
+        // The plain curve where it hits nothing; else a way around, whose corners are given back (it is rounded after the ways are set apart). Returns the number of bends of a way, 0 for a curve.
+        private int Line(Scope scope, BrainGraphEdge edge, int lane, List<Rect> chips, ref BrainGraphRouter router, BrainGraphRouter.Budget budget, out List<Vector2> corners)
+        {
+            corners = null;
+            edge.Routed = false;
+            if (edge.From == edge.To)
+            {
+                edge.Path = Loop(scope, edge.From, lane, chips);
+                return 0;
+            }
+            edge.Path = Curve(edge.From.Rect, edge.To.Rect, lane);
+            if (Clear(scope, edge, edge.Path, chips) || scope.Nodes.Count > RoutedLevelSize) return 0;
+            if (router == null)
+            {
+                var obstacles = new List<Rect>(scope.Nodes.Count + chips.Count);
+                foreach (var node in scope.Nodes) obstacles.Add(node.Hidden ? new Rect(node.Rect.center, Vector2.zero) : node.Rect);
+                obstacles.AddRange(chips);
+                router = new BrainGraphRouter(obstacles, scope.Bounds, budget);
+            }
+            var way = router.Find(scope.Nodes.IndexOf(edge.From), scope.Nodes.IndexOf(edge.To));
+            if (way == null) return 0;
+            corners = way;
+            edge.Routed = true;
+            return way.Count - 2;
+        }
+
+        private static bool Clear(Scope scope, BrainGraphEdge edge, Vector2[] path, List<Rect> chips)
+        {
+            foreach (var node in scope.Nodes)
+            {
+                if (node.Hidden) continue;
+                var own = node == edge.From || node == edge.To;
+                var margin = own ? -2 : 5;
+                if (BrainGraphRouter.Crosses(path, new Rect(node.Rect.x - margin, node.Rect.y - margin, node.Rect.width + 2 * margin, node.Rect.height + 2 * margin))) return false;
+            }
+            foreach (var chip in chips)
+                if (BrainGraphRouter.Crosses(path, chip)) return false;
+            // nor out of the frame of the level
+            foreach (var p in path)
+                if (p.x < scope.Bounds.xMin || p.x > scope.Bounds.xMax || p.y < scope.Bounds.yMin - 24 || p.y > scope.Bounds.yMax) return false;
+            return true;
+        }
+
+        private void Lines(List<Scope> scopes, Dictionary<BrainGraphEdge, int> laneOf, List<Rect> chips, BrainGraphRouter.Budget budget)
+        {
+            foreach (var scope in scopes)
+            {
+                BrainGraphRouter router = null;
+                var ways = new List<List<Vector2>>();
+                var ends = new List<(int, int)>();
+                var routed = new List<BrainGraphEdge>();
+                foreach (var edge in scope.Edges)
+                {
+                    if (edge.Chip) continue; // the line it stands for was made when it was chosen
+                    Line(scope, edge, laneOf[edge], chips, ref router, budget, out var corners);
+                    if (corners == null) continue;
+                    ways.Add(corners);
+                    ends.Add((scope.Nodes.IndexOf(edge.From), scope.Nodes.IndexOf(edge.To)));
+                    routed.Add(edge);
+                }
+                router?.Separate(ways, ends);
+                for (var i = 0; i < routed.Count; i++) routed[i].Path = BrainGraphRouter.Rounded(ways[i], CornerRadius);
+            }
         }
 
         private string LabelOf(BrainTransition t, Func<int, string> conditionOf)
@@ -590,61 +912,93 @@ namespace Loreman.Dialogues.Editor
             else if (t.Condition.Count > 0)
             {
                 var condition = conditionOf?.Invoke(t.Index);
-                text = string.IsNullOrEmpty(condition) ? "if …" : "if " + condition;
+                text = string.IsNullOrEmpty(condition) ? "if …" : "if " + BrainWords.Compact(condition);
             }
             else text = string.Empty;
-            return text.Length > LabelLength ? text.Substring(0, LabelLength - 1) + "…" : text;
+            var most = text.IndexOf('“') >= 0 ? NamedLabelLength : LabelLength;
+            return text.Length > most ? text.Substring(0, most - 1) + "…" : text;
         }
 
         // near the name of a state; the two directions between a pair leave it a little above and a little below (a marker is too low for that)
         private static float AnchorY(Rect r, float aside) => r.yMin + Mathf.Min(r.height * 0.5f, CardHeight * 0.5f) + (r.height >= CardHeight ? aside : 0);
 
-        private static void Route(BrainGraphEdge e, int lane)
+        // the plain arrow: a cubic Bézier from side to side, as points
+        private static Vector2[] Curve(Rect s, Rect t, int lane)
         {
-            var s = e.From.Rect;
-            var t = e.To.Rect;
             var spread = lane * 15f;
-            if (e.From == e.To)
+            Vector2 p0, p1, p2, p3;
+            if (t.xMin >= s.xMax - 8) // to the right
             {
-                e.P0 = new Vector2(s.center.x + 34 + spread, s.yMin);
-                e.P3 = new Vector2(s.center.x - 34 - spread, s.yMin);
-                e.P1 = e.P0 + new Vector2(34, -52 - spread);
-                e.P2 = e.P3 + new Vector2(-34, -52 - spread);
-            }
-            else if (t.xMin >= s.xMax - 8) // to the right
-            {
-                e.P0 = new Vector2(s.xMax, AnchorY(s, -8) + spread);
-                e.P3 = new Vector2(t.xMin, AnchorY(t, -8) + spread);
-                var k = Mathf.Clamp((e.P3.x - e.P0.x) * 0.5f, 40, 220);
-                e.P1 = e.P0 + new Vector2(k, 0);
-                e.P2 = e.P3 - new Vector2(k, 0);
+                p0 = new Vector2(s.xMax, AnchorY(s, -8) + spread);
+                p3 = new Vector2(t.xMin, AnchorY(t, -8) + spread);
+                var k = Mathf.Clamp((p3.x - p0.x) * 0.5f, 40, 220);
+                // a steep one bows to the side, so that the way there and the way back are two lines
+                var bow = Mathf.Abs(p3.y - p0.y) > Mathf.Abs(p3.x - p0.x) ? Bow : 0;
+                p1 = p0 + new Vector2(k + bow, 0);
+                p2 = p3 - new Vector2(k - bow, 0);
             }
             else if (t.xMax <= s.xMin + 8) // to the left
             {
-                e.P0 = new Vector2(s.xMin, AnchorY(s, 12) + spread);
-                e.P3 = new Vector2(t.xMax, AnchorY(t, 12) + spread);
-                var k = Mathf.Clamp((e.P0.x - e.P3.x) * 0.5f, 40, 220);
-                e.P1 = e.P0 - new Vector2(k, 0);
-                e.P2 = e.P3 + new Vector2(k, 0);
+                p0 = new Vector2(s.xMin, AnchorY(s, 12) + spread);
+                p3 = new Vector2(t.xMax, AnchorY(t, 12) + spread);
+                var k = Mathf.Clamp((p0.x - p3.x) * 0.5f, 40, 220);
+                var bow = Mathf.Abs(p3.y - p0.y) > Mathf.Abs(p3.x - p0.x) ? Bow : 0;
+                p1 = p0 - new Vector2(k + bow, 0);
+                p2 = p3 + new Vector2(k - bow, 0);
             }
             else // above or below: the two directions between a pair take two sides of the middle
             {
                 var down = t.center.y >= s.center.y;
                 var middle = (Mathf.Max(s.xMin, t.xMin) + Mathf.Min(s.xMax, t.xMax)) * 0.5f;
                 var x = middle + (down ? -1 : 1) * (26 + spread);
-                e.P0 = new Vector2(Mathf.Clamp(x, s.xMin + 10, s.xMax - 10), down ? s.yMax : s.yMin);
-                e.P3 = new Vector2(Mathf.Clamp(x, t.xMin + 10, t.xMax - 10), down ? t.yMin : t.yMax);
-                var k = Mathf.Clamp(Mathf.Abs(e.P3.y - e.P0.y) * 0.5f, 24, 150) * (down ? 1 : -1);
-                e.P1 = e.P0 + new Vector2(0, k);
-                e.P2 = e.P3 - new Vector2(0, k);
+                p0 = new Vector2(Mathf.Clamp(x, s.xMin + 10, s.xMax - 10), down ? s.yMax : s.yMin);
+                p3 = new Vector2(Mathf.Clamp(x, t.xMin + 10, t.xMax - 10), down ? t.yMin : t.yMax);
+                var k = Mathf.Clamp(Mathf.Abs(p3.y - p0.y) * 0.5f, 24, 150) * (down ? 1 : -1);
+                p1 = p0 + new Vector2(0, k);
+                p2 = p3 - new Vector2(0, k);
             }
+            return Bezier(p0, p1, p2, p3);
+        }
+
+        private static Vector2[] Bezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            var points = new Vector2[25];
+            for (var i = 0; i < points.Length; i++)
+            {
+                var t = i / (float)(points.Length - 1);
+                var u = 1 - t;
+                points[i] = u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+            }
+            return points;
+        }
+
+        // from a state to itself: over it, or under it, whichever has room
+        private static Vector2[] Loop(Scope scope, BrainGraphNode node, int lane, List<Rect> chips)
+        {
+            var s = node.Rect;
+            var spread = lane * 15f;
+            Vector2[] Make(float edge, float up, float height)
+            {
+                var p0 = new Vector2(s.center.x + 34 + spread, edge);
+                var p3 = new Vector2(s.center.x - 34 - spread, edge);
+                return Bezier(p0, p0 + new Vector2(34, up * height), p3 + new Vector2(-34, up * height), p3);
+            }
+            foreach (var path in new[] { Make(s.yMin, -1, 52 + spread), Make(s.yMax, 1, 52 + spread), Make(s.yMin, -1, 24), Make(s.yMax, 1, 24) })
+            {
+                var free = true;
+                foreach (var other in scope.Nodes)
+                    free &= other == node || other.Hidden || !BrainGraphRouter.Crosses(path, other.Rect);
+                foreach (var chip in chips) free &= !BrainGraphRouter.Crosses(path, chip);
+                if (free) return path;
+            }
+            return Make(s.yMin, -1, 24);
         }
 
         /// <summary>Roughly how big the words of a label are.</summary>
         public static Vector2 LabelSize(string label) => new Vector2(label.Length * 6.6f + 12, 18);
 
-        // Words go where they cover the fewest blocks and other words: along the curve, a little above or below it.
-        private void PlaceLabels()
+        // Words go where they cover the fewest blocks, frames and other words: along the line, on it or a little beside it.
+        private void PlaceLabels(List<Scope> scopes)
         {
             const float cell = 260;
             var grid = new Dictionary<(int, int), List<Rect>>();
@@ -664,43 +1018,49 @@ namespace Loreman.Dialogues.Editor
                     for (var y = (int)(r.yMin / cell); y <= (int)(r.yMax / cell); y++)
                     {
                         if (!grid.TryGetValue((x, y), out var list)) continue;
-                        foreach (var other in list)
-                        {
-                            var w = Mathf.Min(r.xMax, other.xMax) - Mathf.Max(r.xMin, other.xMin);
-                            var h = Mathf.Min(r.yMax, other.yMax) - Mathf.Max(r.yMin, other.yMin);
-                            if (w > 0 && h > 0) area += w * h;
-                        }
+                        foreach (var other in list) area += Overlap(r, other);
                     }
                 return area;
             }
 
-            foreach (var block in Blocks) Add(block.Rect);
+            foreach (var block in Blocks)
+                if (!block.Hidden) Add(block.Rect);
             foreach (var frame in Frames) Add(new Rect(frame.Rect.x, frame.Rect.y, frame.Rect.width, FrameHeader));
-
-            float[] along = { 0.5f, 0.38f, 0.62f, 0.26f, 0.74f };
-            float[] aside = { 0, -13, 13, -28, 28 };
             foreach (var edge in _edges)
-            {
-                edge.LabelAt = edge.PointAt(0.5f);
-                if (edge.Label.Length == 0) continue;
-                var size = LabelSize(edge.Label);
-                var least = float.MaxValue;
-                foreach (var t in along)
+                if (edge.Chip) Add(edge.ChipRect);
+
+            float[] along = { 0.5f, 0.38f, 0.62f, 0.26f, 0.74f, 0.14f, 0.86f };
+            foreach (var scope in scopes)
+                foreach (var edge in scope.Edges)
                 {
-                    var p = edge.PointAt(t);
-                    foreach (var dy in aside)
+                    if (edge.Chip) continue;
+                    edge.LabelAt = edge.PointAt(0.5f);
+                    if (edge.Words.Length == 0) continue;
+                    var size = LabelSize(edge.Words);
+                    var beside = size.x * 0.5f + 4;
+                    // far above and below last: words longer than the gap between two blocks go over or under them
+                    var aside = new[] { Vector2.zero, new Vector2(0, -13), new Vector2(0, 13), new Vector2(beside, 0), new Vector2(-beside, 0), new Vector2(0, -28), new Vector2(0, 28), new Vector2(0, -48), new Vector2(0, 48) };
+                    var least = float.MaxValue;
+                    foreach (var t in along)
                     {
-                        var centre = p + new Vector2(0, dy);
-                        var covered = Covered(new Rect(centre - size * 0.5f, size));
-                        if (covered >= least) continue;
-                        least = covered;
-                        edge.LabelAt = centre;
-                        if (covered <= 0) break;
+                        var p = edge.PointAt(t);
+                        foreach (var off in aside)
+                        {
+                            var centre = p + off;
+                            var rect = new Rect(centre - size * 0.5f, size);
+                            var covered = Covered(rect);
+                            // a frame the arrow only passes by
+                            foreach (var node in scope.Nodes)
+                                if (node.Kind == BrainGraphNodeKind.Frame) covered += Overlap(rect, node.Rect);
+                            if (covered >= least) continue;
+                            least = covered;
+                            edge.LabelAt = centre;
+                            if (covered <= 0) break;
+                        }
+                        if (least <= 0) break;
                     }
-                    if (least <= 0) break;
+                    Add(new Rect(edge.LabelAt - size * 0.5f, size));
                 }
-                Add(new Rect(edge.LabelAt - size * 0.5f, size));
-            }
         }
 
         // ── now ──
@@ -915,7 +1275,7 @@ namespace Loreman.Dialogues.Editor
             {
                 // the “any time” arrows of the brain lead anywhere: they do not say where to look
                 if (!edge.Current || edge.From.Kind == BrainGraphNodeKind.AnyState) continue;
-                targets.Add(edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(CardWidth, CardHeight)) : edge.To.Rect);
+                targets.Add(Goal(edge));
             }
             var all = aside;
             var next = active;
@@ -926,7 +1286,7 @@ namespace Loreman.Dialogues.Editor
             }
             var any = all;
             foreach (var edge in _edges)
-                if (edge.Current && edge.From.Kind == BrainGraphNodeKind.AnyState) any = Union(Union(any, edge.From.Rect), edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(CardWidth, CardHeight)) : edge.To.Rect);
+                if (edge.Current && edge.From.Kind == BrainGraphNodeKind.AnyState) any = Union(Union(any, edge.Chip ? edge.ChipRect : edge.From.Rect), Goal(edge));
             list.Add(any);
             list.Add(all);
             list.Add(aside);
@@ -944,9 +1304,19 @@ namespace Loreman.Dialogues.Editor
             return all;
         }
 
-        /// <summary>Around both ends of an arrow (a frame counts with its header only).</summary>
+        // where an arrow takes the NPC, as far as it is worth seeing: a “Back” that is a chip is the chip
+        private static Rect Goal(BrainGraphEdge edge) =>
+            edge.Chip && edge.To.Kind == BrainGraphNodeKind.Back ? edge.ChipRect
+            : edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(CardWidth, CardHeight)) : edge.To.Rect;
+
+        /// <summary>Around both ends of an arrow (a frame counts with its header only); for a chip, around it and its state.</summary>
         public Rect AreaOf(BrainGraphEdge edge)
         {
+            if (edge.Chip)
+            {
+                var node = edge.From.Kind == BrainGraphNodeKind.AnyState ? edge.To : edge.From;
+                return Union(edge.ChipRect, node.Kind == BrainGraphNodeKind.Frame ? new Rect(node.Rect.position, new Vector2(node.Rect.width, FrameHeader)) : node.Rect);
+            }
             var from = edge.From.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.From.Rect.position, new Vector2(edge.From.Rect.width, FrameHeader)) : edge.From.Rect;
             var to = edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(edge.To.Rect.width, FrameHeader)) : edge.To.Rect;
             return Union(from, to);
@@ -969,8 +1339,8 @@ namespace Loreman.Dialogues.Editor
             for (var i = _edges.Length - 1; i >= 0; i--)
             {
                 var e = _edges[i];
-                if (e.Label.Length == 0 || (drawn != null && !drawn(e))) continue;
-                var size = LabelSize(e.Label);
+                if (e.Words.Length == 0 || (drawn != null && !drawn(e))) continue;
+                var size = LabelSize(e.Words);
                 if (new Rect(e.LabelAt - size * 0.5f, size).Contains(point)) return e;
             }
             return null;
@@ -983,12 +1353,12 @@ namespace Loreman.Dialogues.Editor
             var least = radius * radius;
             foreach (var e in _edges)
             {
-                if (point.x < Mathf.Min(e.P0.x, e.P1.x, e.P2.x, e.P3.x) - radius || point.x > Mathf.Max(e.P0.x, e.P1.x, e.P2.x, e.P3.x) + radius) continue;
-                if (point.y < Mathf.Min(e.P0.y, e.P1.y, e.P2.y, e.P3.y) - radius || point.y > Mathf.Max(e.P0.y, e.P1.y, e.P2.y, e.P3.y) + radius) continue;
-                var a = e.P0;
-                for (var i = 1; i <= 24; i++)
+                // the whole line of a picked chip is drawn too
+                var line = e.Chip && e.Selected ? e.Path : e.Line;
+                var a = line[0];
+                for (var i = 1; i < line.Length; i++)
                 {
-                    var b = e.PointAt(i / 24f);
+                    var b = line[i];
                     var ab = b - a;
                     var t = ab.sqrMagnitude <= 0 ? 0 : Mathf.Clamp01(Vector2.Dot(point - a, ab) / ab.sqrMagnitude);
                     var distance = (a + ab * t - point).sqrMagnitude;

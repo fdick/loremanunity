@@ -92,6 +92,9 @@ namespace Loreman.Dialogues.Editor
             _profileOf = profileOf ?? (instance => instance.Program.Name);
         }
 
+        /// <summary>What the snapshot names references by; null: by their short ids.</summary>
+        public NpcNameResolver Names { get; set; }
+
         /// <summary>Something that is shown is different.</summary>
         public event Action Changed;
 
@@ -406,7 +409,7 @@ namespace Loreman.Dialogues.Editor
                 Deselect();
                 SelectionLost = true;
             }
-            _snapshot = _selected == null ? null : NpcInspector.Snapshot(_selected);
+            _snapshot = _selected == null ? null : NpcInspector.Snapshot(_selected, Names);
             Notify();
         }
 

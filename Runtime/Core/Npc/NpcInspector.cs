@@ -136,6 +136,29 @@ namespace Loreman.Npc
         Busy,
     }
 
+    /// <summary>
+    /// What a person calls the thing a value refers to: the name of a quest, a quest chain, an item, a dialogue, a speaker, a marker or an NPC, or the words of a line. The core knows no
+    /// catalogs, so a tool that has them gives this to <see cref="NpcInspector"/>. Asked only for references and lines. Null or empty: not known, and the short id is shown.
+    /// </summary>
+    public delegate string NpcNameResolver(NpcValue value);
+
+    /// <summary>One argument of the action of a state, as the brain has it.</summary>
+    public sealed class NpcArgumentInfo
+    {
+        internal NpcArgumentInfo() { }
+
+        /// <summary>The name of the parameter.</summary>
+        public string Name { get; internal set; } = string.Empty;
+
+        /// <summary>The value when it is written into the brain; none when it comes from a variable or an event.</summary>
+        public NpcValue Value { get; internal set; }
+
+        /// <summary>What a person reads: the value (by name, when it refers to something that has one), or the variable it is read from.</summary>
+        public string Text { get; internal set; } = string.Empty;
+
+        public override string ToString() => Name + " = " + Text;
+    }
+
     /// <summary>One comparison, query or check of a condition, with what it was when the condition was last worked out.</summary>
     public sealed class NpcConditionPartInfo
     {
@@ -426,6 +449,9 @@ namespace Loreman.Npc
         /// <summary>The value as text (<see cref="NpcInspector.Format"/>).</summary>
         public string Text { get; internal set; } = string.Empty;
 
+        /// <summary>The value as a person reads it (<see cref="NpcInspector.Describe"/>): a reference by its name or its short id. Not to be read back: that is <see cref="Text"/>.</summary>
+        public string Display { get; internal set; } = string.Empty;
+
         /// <summary>It may be set from outside (<see cref="NpcInspector.TrySetVariable(NpcInstance, int, NpcValue)"/>): not a parameter, not an object of the game.</summary>
         public bool Editable { get; internal set; }
 
@@ -562,10 +588,13 @@ namespace Loreman.Npc
         public const int EventLogCapacity = 32;
 
         /// <summary>Everything about the instance now. Allocates: for a window, not for a tick. Records are filled only while the instance is observed.</summary>
-        public static NpcSnapshot Snapshot(NpcInstance instance)
+        public static NpcSnapshot Snapshot(NpcInstance instance) => Snapshot(instance, null);
+
+        /// <summary>The same, with the conditions and values naming what they refer to instead of its id.</summary>
+        public static NpcSnapshot Snapshot(NpcInstance instance, NpcNameResolver names)
         {
             if (instance == null) throw new ArgumentNullException(nameof(instance));
-            return instance.Inspect();
+            return instance.Inspect(names);
         }
 
         /// <summary>
@@ -579,10 +608,68 @@ namespace Loreman.Npc
         }
 
         /// <summary>One transition of the program with its last answer, the reason and what its condition was made of; null when there is no such transition. Allocates: for a tooltip.</summary>
-        public static NpcTransitionInfo Transition(NpcInstance instance, int transition)
+        public static NpcTransitionInfo Transition(NpcInstance instance, int transition) => Transition(instance, transition, null);
+
+        /// <summary>The same, with the condition naming what it refers to.</summary>
+        public static NpcTransitionInfo Transition(NpcInstance instance, int transition, NpcNameResolver names)
         {
             if (instance == null) throw new ArgumentNullException(nameof(instance));
-            return instance.InspectOne(transition);
+            return instance.InspectOne(transition, names);
+        }
+
+        /// <summary>The arguments of the action of a state, in the order the action declares them; empty for a state without an action.</summary>
+        public static IReadOnlyList<NpcArgumentInfo> Arguments(BrainProgram program, int state, NpcNameResolver names = null)
+        {
+            if (program == null) throw new ArgumentNullException(nameof(program));
+            if (state <= 0 || state >= program.StateCount) return Array.Empty<NpcArgumentInfo>();
+            var s = program.States[state];
+            if (s.Action == null || s.Args.Count == 0) return Array.Empty<NpcArgumentInfo>();
+            var list = new List<NpcArgumentInfo>(s.Args.Count);
+
+            void Add(string name, int at)
+            {
+                var operand = program.Operands[s.Args.Start + at];
+                var info = new NpcArgumentInfo { Name = name };
+                switch (operand.Kind)
+                {
+                    case NpcOperandKind.Constant:
+                        info.Value = program.Constants[operand.Index];
+                        info.Text = InWords(info.Value, names);
+                        break;
+                    case NpcOperandKind.Variable: info.Text = program.Variables[operand.Index].Path; break;
+                    case NpcOperandKind.EventField: info.Text = "event field " + operand.Index.ToString(CultureInfo.InvariantCulture); break;
+                    default: return;
+                }
+                list.Add(info);
+            }
+
+            if (s.Action.Id != NpcBuiltins.SendEvent.Id)
+            {
+                for (var p = 0; p < s.Args.Count; p++)
+                {
+                    var name = p < s.Action.Params.Count ? s.Action.Params[p].Name : "argument " + (p + 1);
+                    // the owner of an item is a number only because a parameter has no type of its own for it
+                    if (name == "owner" && (s.Action.Id == NpcBuiltins.GiveItem.Id || s.Action.Id == NpcBuiltins.TakeItem.Id)
+                        && program.Operands[s.Args.Start + p].Kind == NpcOperandKind.Constant)
+                    {
+                        var owner = program.Constants[program.Operands[s.Args.Start + p].Index];
+                        list.Add(new NpcArgumentInfo { Name = name, Value = owner, Text = ((NpcItemOwner)owner.AsInt).ToString() });
+                        continue;
+                    }
+                    Add(name, p);
+                }
+                return list;
+            }
+
+            // SendEvent: the event, who gets it, the one it is for, then the fields of the event
+            var type = program.Events[program.Constants[program.Operands[s.Args.Start].Index].AsInt];
+            var to = (NpcSendTarget)program.Constants[program.Operands[s.Args.Start + 1].Index].AsInt;
+            list.Add(new NpcArgumentInfo { Name = "event", Text = type.Name });
+            list.Add(new NpcArgumentInfo { Name = "to", Text = to.ToString() });
+            if (to == NpcSendTarget.Profile) Add("npc", 2);
+            else if (to == NpcSendTarget.Entity) Add("object", 2);
+            for (var f = 0; f < type.Fields.Count && 3 + f < s.Args.Count; f++) Add(type.Fields[f].Name, 3 + f);
+            return list;
         }
 
         /// <summary>Sets a parameter-free memory variable (<c>Local</c>, <c>Npc</c> or <c>Shared</c>) by its index in the program. A value of another type is refused (an Int fits a Float).</summary>
@@ -692,6 +779,49 @@ namespace Loreman.Npc
         }
 
         // ── values as text ──
+
+        // the words of a line that are shown are not a page of it
+        private const int LineLength = 48;
+
+        /// <summary>The value as a person reads it: what it refers to by name (<paramref name="names"/>), else the first characters of its id; a line by its words, else its number; the rest as <see cref="Format"/>.</summary>
+        public static string Describe(NpcValue value, NpcNameResolver names = null)
+        {
+            if (NpcValueTypes.IsReference(value.Type)) return value.AsId == Guid.Empty ? "(none)" : NameOf(value, names) ?? ShortId(value.AsId);
+            if (value.Type == NpcValueType.Line) return NameOf(value, names) ?? Format(value);
+            return Format(value);
+        }
+
+        // the value inside a sentence (a condition, an argument): what kind of thing it is, then its name in quotes or its short id
+        internal static string InWords(NpcValue value, NpcNameResolver names)
+        {
+            switch (value.Type)
+            {
+                case NpcValueType.Text: return "\"" + value.AsText + "\"";
+                case NpcValueType.None: return "?";
+                case NpcValueType.Float:
+                case NpcValueType.Duration: return value.AsDouble.ToString("0.###", CultureInfo.InvariantCulture);
+                case NpcValueType.Line:
+                    var words = NameOf(value, names);
+                    return words == null ? Format(value) : "“" + words + "”";
+                default:
+                    if (!NpcValueTypes.IsReference(value.Type)) return Format(value);
+                    if (value.AsId == Guid.Empty) return "(none)";
+                    var name = NameOf(value, names);
+                    if (name == null) return value.Type + " " + ShortId(value.AsId);
+                    return (value.Type == NpcValueType.QuestChain ? "Quest chain" : value.Type.ToString()) + " “" + name + "”";
+            }
+        }
+
+        private static string ShortId(Guid id) => id.ToString("N").Substring(0, 8);
+
+        // null when nobody knows; one line, and not a long one
+        private static string NameOf(NpcValue value, NpcNameResolver names)
+        {
+            var name = names?.Invoke(value);
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            name = name.Replace("\r", string.Empty).Replace('\n', ' ').Trim();
+            return value.Type == NpcValueType.Line && name.Length > LineLength ? name.Substring(0, LineLength - 1) + "…" : name;
+        }
 
         /// <summary>The value as a person writes it (what <see cref="TryParse"/> reads back).</summary>
         public static string Format(NpcValue value)

@@ -169,6 +169,49 @@ namespace Loreman.Dialogues.Editor
             }
         }
 
+        /// <summary>The action of a state with what it acts on: “StartChain “The lost ring””; the name alone when it is about nothing of the project, empty without an action.</summary>
+        public static string Action(BrainProgram program, int state, NpcNameResolver names)
+        {
+            var action = program.State(state).Action;
+            if (action == null) return string.Empty;
+            var text = action.Name;
+            foreach (var argument in NpcInspector.Arguments(program, state, names))
+            {
+                if (argument.Value.AsId == Guid.Empty) continue;
+                var shown = NpcInspector.Describe(argument.Value, names);
+                // a name in quotes; a short id, which is all there is without the catalog, as it is
+                text += " " + (shown == NpcInspector.Describe(argument.Value) ? shown : "“" + shown + "”");
+            }
+            return text;
+        }
+
+        /// <summary>Every argument of the action of a state, a line each, with the full ids; empty without arguments.</summary>
+        public static string Arguments(BrainProgram program, int state, NpcNameResolver names) =>
+            string.Join("\n", NpcInspector.Arguments(program, state, names).Select(a => a.Name + " = " + a.Text + (a.Value.AsId == Guid.Empty ? string.Empty : "   (id " + a.Value.AsId.ToString("D") + ")")));
+
+        /// <summary>A condition short enough for the words of an arrow: the kind of a named thing is left out and a long name is cut.</summary>
+        public static string Compact(string condition)
+        {
+            if (string.IsNullOrEmpty(condition) || condition.IndexOf('“') < 0) return condition;
+            foreach (var kind in new[] { "Quest chain “", "Quest “", "Item “", "Dialogue “", "Speaker “", "Marker “", "Npc “" }) condition = condition.Replace(kind, "“");
+            var text = new System.Text.StringBuilder(condition.Length);
+            for (var i = 0; i < condition.Length; i++)
+            {
+                var end = condition[i] == '“' ? condition.IndexOf('”', i + 1) : -1;
+                if (end < 0)
+                {
+                    text.Append(condition[i]);
+                    continue;
+                }
+                var name = condition.Substring(i + 1, end - i - 1);
+                text.Append('“').Append(name.Length > ShortName ? name.Substring(0, ShortName - 1).TrimEnd() + "…" : name).Append('”');
+                i = end;
+            }
+            return text.ToString();
+        }
+
+        private const int ShortName = 16;
+
         /// <summary>What happened, without when: “Rest → Chat”.</summary>
         public static string Moment(NpcHistoryInfo h)
         {

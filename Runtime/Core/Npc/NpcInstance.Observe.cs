@@ -15,6 +15,9 @@ namespace Loreman.Npc
         private bool _observe;
         private Recorder _rec;
 
+        // given by a tool for the time it looks (Inspect, InspectOne)
+        private NpcNameResolver _names;
+
         /// <summary>
         /// Records what the transitions answered, the history and the events (<see cref="NpcInspector"/> shows it). Off by default; costs nothing while off. <see cref="NpcWorld.Debug"/> turns it on for every instance.
         /// What happened before it was turned on is not known: the verdicts are filled in by the next ticks.
@@ -351,14 +354,22 @@ namespace Loreman.Npc
             return rec == null || transition < 0 || transition >= rec.Transitions.Length ? NpcTransitionVerdict.NotJudged : rec.Transitions[transition].Verdict;
         }
 
-        internal NpcTransitionInfo InspectOne(int transition)
+        internal NpcTransitionInfo InspectOne(int transition, NpcNameResolver names)
         {
             if (transition < 0 || transition >= Program.Transitions.Length) return null;
             var t = Program.Transitions[transition];
             // the state it leaves (its level, for “any state”) as it is while active; one that is not has not finished
             var state = t.From >= 0 ? t.From : t.Level;
             var frame = _started && !IsRemoved ? FindActive(0, state) : -1;
-            return InspectTransition(t, false, frame >= 0 ? _frames[frame] : new Frame { State = state });
+            _names = names;
+            try
+            {
+                return InspectTransition(t, false, frame >= 0 ? _frames[frame] : new Frame { State = state });
+            }
+            finally
+            {
+                _names = null;
+            }
         }
 
         // ── the snapshot ──
@@ -373,7 +384,20 @@ namespace Loreman.Npc
             public InspectLists(int frames) { ByFrame = new NpcFrameInfo[frames]; }
         }
 
-        internal NpcSnapshot Inspect()
+        internal NpcSnapshot Inspect(NpcNameResolver names)
+        {
+            _names = names;
+            try
+            {
+                return Inspect();
+            }
+            finally
+            {
+                _names = null;
+            }
+        }
+
+        private NpcSnapshot Inspect()
         {
             var now = World.Now;
             var snap = new NpcSnapshot
@@ -407,7 +431,7 @@ namespace Loreman.Npc
                 variables.Add(new NpcVariableInfo
                 {
                     Index = v.Index, Key = v.Key, Name = v.Name, Path = v.Path, Scope = v.Scope, Type = v.Type, Value = value, Default = v.Default,
-                    Text = NpcInspector.Format(value), Editable = v.Scope != NpcScope.Param && v.Type != NpcValueType.Entity && v.Type != NpcValueType.None,
+                    Text = NpcInspector.Format(value), Display = NpcInspector.Describe(value, _names), Editable = v.Scope != NpcScope.Param && v.Type != NpcValueType.Entity && v.Type != NpcValueType.None,
                 });
             }
             snap.Variables = variables;
@@ -794,19 +818,7 @@ namespace Loreman.Npc
             return values ? name + "(" + Show(recorded) + ")" : name;
         }
 
-        private static string Show(NpcValue value)
-        {
-            switch (value.Type)
-            {
-                case NpcValueType.Text: return "\"" + value.AsText + "\"";
-                case NpcValueType.None: return "?";
-                case NpcValueType.Float:
-                case NpcValueType.Duration: return value.AsDouble.ToString("0.###", CultureInfo.InvariantCulture);
-                default:
-                    if (NpcValueTypes.IsReference(value.Type)) return value.AsId == Guid.Empty ? "(none)" : value.Type + " " + value.AsId.ToString("N").Substring(0, 8);
-                    return NpcInspector.Format(value);
-            }
-        }
+        private string Show(NpcValue value) => NpcInspector.InWords(value, _names);
 
         private static string CompareText(NpcCompare compare)
         {

@@ -82,6 +82,7 @@ namespace Loreman.Dialogues.Editor
         private Vector2 _pressedAt;
         private Vector2 _last;
         private Vector2 _pointer;
+        private BrainGraphEdge _hover;
         private string _followed = string.Empty;
         private bool _follow;
 
@@ -128,6 +129,7 @@ namespace Loreman.Dialogues.Editor
             RegisterCallback<PointerUpEvent>(OnPointerUp);
             RegisterCallback<PointerCaptureOutEvent>(_ => _panning = _pressed = false);
             RegisterCallback<WheelEvent>(OnWheel);
+            RegisterCallback<PointerLeaveEvent>(_ => Hover(null));
             RegisterCallback<TooltipEvent>(OnTooltip, TrickleDown.TrickleDown);
             RegisterCallback<GeometryChangedEvent>(_ => OnResized());
         }
@@ -185,6 +187,32 @@ namespace Loreman.Dialogues.Editor
             foreach (var chunk in _chunks) chunk.MarkDirtyRepaint();
         }
 
+        /// <summary>The chip the pointer is at: its whole line is shown.</summary>
+        internal void Hover(BrainGraphEdge edge)
+        {
+            if (ReferenceEquals(edge, _hover)) return;
+            _hover = edge;
+            foreach (var chunk in _chunks) chunk.MarkDirtyRepaint();
+            ShowMarkers();
+        }
+
+        /// <summary>The whole line of an arrow with a chip is drawn: it is picked, or pointed at.</summary>
+        internal bool Unfolded(BrainGraphEdge edge) => edge.Chip && (edge.Selected || ReferenceEquals(edge, _hover));
+
+        // a marker that has only chips is not there until one of its lines is shown
+        private void ShowMarkers()
+        {
+            if (Model == null) return;
+            foreach (var pair in _nodes)
+            {
+                if (!pair.Key.Hidden) continue;
+                var shown = false;
+                foreach (var edge in Model.Edges)
+                    shown |= (edge.From == pair.Key || edge.To == pair.Key) && Unfolded(edge);
+                pair.Value.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
         private static VisualElement Layer(VisualElement parent, string name)
         {
             var layer = new VisualElement { name = name, pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
@@ -213,6 +241,7 @@ namespace Loreman.Dialogues.Editor
             _detail = BrainGraphDetail.Full;
             _dimming = false;
             _followed = string.Empty;
+            _hover = null;
             if (model == null) return;
             Builds++;
 
@@ -234,6 +263,7 @@ namespace Loreman.Dialogues.Editor
                 _lines.Add(chunk);
             }
             _needsFraming = true;
+            ShowMarkers();
             Transform();
         }
 
@@ -256,6 +286,7 @@ namespace Loreman.Dialogues.Editor
             }
             if (_dimming != (_focus && Model.HasActive)) Dim();
             foreach (var chunk in _chunks) chunk.Check();
+            ShowMarkers();
             if (_needsFraming) FrameFirst();
             else Reveal(false);
             ShowLabels();
@@ -305,27 +336,49 @@ namespace Loreman.Dialogues.Editor
                 {
                     if (!drawn || !view.Contains(edge.LabelAt)) continue;
                     // words lie over blocks here and there: clicks and the right button go to what is under them
-                    label = new Label(edge.Label) { name = "edge-" + edge.Transition, enableRichText = false, pickingMode = PickingMode.Ignore };
+                    label = new Label(edge.Words) { name = "edge-" + edge.Transition, enableRichText = false, pickingMode = PickingMode.Ignore };
                     label.style.position = Position.Absolute;
-                    label.style.left = edge.LabelAt.x;
-                    label.style.top = edge.LabelAt.y;
-                    label.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                    if (!edge.Chip)
+                    {
+                        label.style.left = edge.LabelAt.x;
+                        label.style.top = edge.LabelAt.y;
+                        label.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                    }
                     label.style.fontSize = 12;
                     label.style.paddingLeft = label.style.paddingRight = 4;
                     label.style.paddingTop = label.style.paddingBottom = 0;
                     label.style.marginLeft = label.style.marginRight = label.style.marginTop = label.style.marginBottom = 0;
                     label.style.backgroundColor = _theme.LabelBack;
-                    Round(label, 4);
+                    Round(label, edge.Chip ? 9 : 4);
+                    if (edge.Chip)
+                    {
+                        // it grows away from the state it stands at, so zooming out does not push it over the block
+                        var arrow = edge.ChipLine[0];
+                        var other = edge.ChipLine[1];
+                        var nearChip = edge.From.Kind == BrainGraphNodeKind.AnyState ? arrow : other;
+                        var upright = Mathf.Abs(arrow.x - other.x) < 0.5f;
+                        label.style.left = edge.ChipRect.x;
+                        label.style.top = edge.ChipRect.y;
+                        label.style.transformOrigin = new TransformOrigin(
+                            Length.Percent(upright ? 0 : nearChip.x < edge.ChipRect.center.x ? 0 : 100),
+                            Length.Percent(!upright ? 50 : nearChip.y < edge.ChipRect.center.y ? 0 : 100));
+                        label.style.width = edge.ChipRect.width;
+                        label.style.height = edge.ChipRect.height;
+                        label.style.unityTextAlign = TextAnchor.MiddleCenter;
+                        label.style.overflow = Overflow.Hidden;
+                    }
                     _words[edge] = label;
                     _labels.Add(label);
                 }
                 label.style.display = drawn ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!drawn) continue;
-                label.style.scale = new Scale(new Vector3(scale, scale, 1));
+                var grown = edge.Chip ? Mathf.Min(scale, edge.ChipRoom) : scale;
+                label.style.scale = new Scale(new Vector3(grown, grown, 1));
                 var colour = ColourOf(edge, _theme);
                 colour.a = 1;
                 label.style.color = colour;
-                Border(label, edge.Selected ? _theme.Ink : colour, edge.Selected ? 2 : 0);
+                Border(label, edge.Selected ? _theme.Ink : colour, edge.Selected ? 2 : edge.Chip ? 1 : 0);
+                label.style.opacity = edge.Chip && _dimming && !edge.Current && !edge.Selected && edge.Flash <= 0 ? 0.5f : 1f;
             }
         }
 
@@ -571,6 +624,12 @@ namespace Loreman.Dialogues.Editor
         private void OnPointerMove(PointerMoveEvent e)
         {
             _pointer = e.position;
+            if (!_pressed && !_panning && Model != null)
+            {
+                var at = ((Vector2)this.WorldToLocal(e.position) - _pan) / _zoom;
+                var under = Model.LabelUnder(at, x => x.Chip && Drawn(x));
+                Hover(under);
+            }
             if (_pressed && !_panning && ((Vector2)e.position - _pressedAt).sqrMagnitude > 16) _panning = true;
             if (!_panning) return;
             var delta = (Vector2)e.position - _last;
@@ -715,7 +774,7 @@ namespace Loreman.Dialogues.Editor
                         owner.Menu?.Invoke(node.State, e.menu);
                         e.StopPropagation();
                     }));
-                    tooltip = owner.Model.Program.State(node.State).Path + "\n" + node.Subtitle + "\nClick: why is it (not) there. Right click: breakpoint, go there.";
+                    tooltip = owner.Model.Program.State(node.State).Path + "\n" + node.Subtitle + (node.Details.Length > 0 ? "\n" + node.Details : string.Empty) + "\nClick: why is it (not) there. Right click: breakpoint, go there.";
                 }
                 else tooltip = node.Kind == BrainGraphNodeKind.AnyState
                     ? "Arrows checked as long as the level is active, whatever state of it is."
@@ -886,31 +945,46 @@ namespace Loreman.Dialogues.Editor
                     for (var i = _from; i < _to && i < model.Edges.Count; i++)
                     {
                         var edge = model.Edges[i];
-                        var now = edge.Current || edge.Flash > 0 || edge.Selected;
+                        var unfolded = _owner.Unfolded(edge);
+                        var now = edge.Current || edge.Flash > 0 || edge.Selected || unfolded;
                         if (now != (pass == 1)) continue;
                         var colour = ColourOf(edge, theme);
                         if (!now && _owner._dimming) colour.a = 0.22f;
-                        if (edge.Selected)
+                        var head = Mathf.Max(now ? 11 : 9, width * 3);
+                        if (unfolded)
                         {
-                            var halo = theme.Ink;
-                            halo.a = 0.65f;
-                            Curve(painter, edge, halo, width * 1.4f + 5);
+                            colour.a = 1;
+                            Arrow(painter, edge, edge.Path, colour, width * 1.35f, head);
                         }
-                        if (edge.Flash > 0) Curve(painter, edge, new Color(0.45f, 1f, 0.55f, 0.55f * edge.Flash), width + 9 * edge.Flash);
-                        Curve(painter, edge, colour, now ? width * 1.35f : width);
-                        var direction = edge.P3 - edge.P2;
-                        if (direction.sqrMagnitude < 0.01f) direction = edge.P3 - edge.P0;
-                        Head(painter, edge.P3, direction.normalized, colour, Mathf.Max(now ? 11 : 9, width * 3));
+                        Arrow(painter, edge, edge.Line, colour, now ? width * 1.35f : width, head);
                     }
             }
 
-            private static void Curve(Painter2D painter, BrainGraphEdge edge, Color colour, float width)
+            private static void Arrow(Painter2D painter, BrainGraphEdge edge, Vector2[] line, Color colour, float width, float head)
+            {
+                if (edge.Selected)
+                {
+                    var halo = BrainGraphTheme.Current.Ink;
+                    halo.a = 0.65f;
+                    Stroke(painter, line, halo, width + 5);
+                }
+                if (edge.Flash > 0) Stroke(painter, line, new Color(0.45f, 1f, 0.55f, 0.55f * edge.Flash), width + 9 * edge.Flash);
+                Stroke(painter, line, colour, width);
+                var tip = line[line.Length - 1];
+                // the direction of the last piece that has one
+                var direction = Vector2.zero;
+                for (var i = line.Length - 2; i >= 0 && direction.sqrMagnitude < 0.01f; i--) direction = tip - line[i];
+                Head(painter, tip, direction.normalized, colour, head);
+            }
+
+            private static void Stroke(Painter2D painter, Vector2[] line, Color colour, float width)
             {
                 painter.strokeColor = colour;
                 painter.lineWidth = width;
+                painter.lineJoin = LineJoin.Round;
                 painter.BeginPath();
-                painter.MoveTo(edge.P0);
-                painter.BezierCurveTo(edge.P1, edge.P2, edge.P3);
+                painter.MoveTo(line[0]);
+                for (var i = 1; i < line.Length; i++) painter.LineTo(line[i]);
                 painter.Stroke();
             }
 

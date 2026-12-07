@@ -144,6 +144,7 @@ namespace Loreman.Dialogues.Editor
         private BrainGraphView _graphElement;
         private BrainGraphModel _graph;
         private NpcInstance _graphOf;
+        private int _graphNames;
         private Label _layoutNote;
         private VisualElement _legend;
         private VisualElement _peek;
@@ -254,7 +255,7 @@ namespace Loreman.Dialogues.Editor
 
         private void OnEnable()
         {
-            _model = new BrainMonitorModel(NameOf, ProfileOf) { Search = search, ProfileFilter = profile, StateFilter = stateFilter, FollowSelection = followSelection };
+            _model = new BrainMonitorModel(NameOf, ProfileOf) { Names = BrainNames.Find, Search = search, ProfileFilter = profile, StateFilter = stateFilter, FollowSelection = followSelection };
             _model.TickClassFilter = tickClass >= 0 ? (NpcTickClass?)(NpcTickClass)tickClass : null;
             _model.Changed += ScheduleRefresh;
             _scene = new BrainMonitorSceneModel { ShowAll = showAllBrains, Search = sceneSearch };
@@ -810,7 +811,7 @@ namespace Loreman.Dialogues.Editor
             };
             _graphElement.Menu = StateMenu;
             _graphElement.Describe = edge =>
-                _model.Selected == null || _graph == null ? string.Empty : BrainGraphModel.Describe(_graph.Program, edge, NpcInspector.Transition(_model.Selected, edge.Transition));
+                _model.Selected == null || _graph == null ? string.Empty : BrainGraphModel.Describe(_graph.Program, edge, NpcInspector.Transition(_model.Selected, edge.Transition, _model.Names));
             wrap.Add(_graphElement);
 
             _legend = BuildLegend();
@@ -884,6 +885,7 @@ namespace Loreman.Dialogues.Editor
             Key(Of(BrainMonitorLook.Blocked), "blocked: cooldown, used up, protected");
             Key(Of(BrainMonitorLook.Ready), "ready, or holding the state");
             Key(theme.Unjudged, "not checked; faint: its state is not active");
+            Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
             Head("Mouse");
             Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Hover an arrow to read it.");
             Head("Keys");
@@ -930,13 +932,16 @@ namespace Loreman.Dialogues.Editor
         {
             var instance = _model.Selected;
             var another = !ReferenceEquals(instance, _graphOf);
-            if (another || _graph == null || !ReferenceEquals(_graph.Program, snap.Program))
+            // something was imported: the names written on the graph may be others
+            var renamed = _graphNames != BrainNames.Version;
+            if (another || renamed || _graph == null || !ReferenceEquals(_graph.Program, snap.Program))
             {
                 var places = PlacesOf?.Invoke(instance);
-                if (_graph == null || !ReferenceEquals(_graph.Program, snap.Program) || !ReferenceEquals(_graph.Places, places))
-                    _graph = BrainGraphModel.Build(snap.Program, places, i => NpcInspector.Transition(instance, i)?.Condition);
+                if (renamed || _graph == null || !ReferenceEquals(_graph.Program, snap.Program) || !ReferenceEquals(_graph.Places, places))
+                    _graph = BrainGraphModel.Build(snap.Program, places, i => NpcInspector.Transition(instance, i, _model.Names)?.Condition, _model.Names);
                 else _graph.Reset();
                 _graphOf = instance;
+                _graphNames = BrainNames.Version;
             }
             _graphElement.Show(_graph);
             Display(_layoutNote, _layout != BrainMonitorLayout.Tabs);
@@ -1440,7 +1445,7 @@ namespace Loreman.Dialogues.Editor
         private BrainWhyReport ReportOfPicked(NpcSnapshot snap)
         {
             var instance = _model.Selected;
-            Func<int, NpcTransitionInfo> info = i => NpcInspector.Transition(instance, i);
+            Func<int, NpcTransitionInfo> info = i => NpcInspector.Transition(instance, i, _model.Names);
             return _model.SelectedTransition >= 0 ? BrainWhy.ForArrow(snap, _model.SelectedTransition, info) : BrainWhy.Target(snap, _model.SelectedState, info);
         }
 
@@ -1460,7 +1465,7 @@ namespace Loreman.Dialogues.Editor
                 if (state > 0 && state < snap.Program.StateCount)
                 {
                     var path = BrainWords.Path(snap.Program.State(state).Path);
-                    var does = snap.Program.State(state).Action?.Name ?? snap.Program.State(state).Kind.ToString().ToLowerInvariant();
+                    var does = snap.Program.State(state).Action != null ? BrainWords.Action(snap.Program, state, _model.Names) : snap.Program.State(state).Kind.ToString().ToLowerInvariant();
                     var frame = snap.FindFrame(state);
                     var live = frame != null ? "active for " + BrainMonitorLook.Seconds(frame.TimeInState) : node != null && node.Mark == BrainGraphMark.Suspended ? "put aside" : "not active";
                     info = path + "  ·  " + does + "  ·  " + live;
@@ -1560,12 +1565,14 @@ namespace Loreman.Dialogues.Editor
             badge.text = BrainMonitorLook.Word(frame.Status);
             SetTone(badge, frame.Status == NpcFrameStatus.Running ? BrainTone.Ready : frame.Status == NpcFrameStatus.Waiting ? BrainTone.Waiting : frame.Status == NpcFrameStatus.Succeeded ? BrainTone.Taken : BrainTone.Blocked);
             var info = new List<string> { frame.Kind.ToString().ToLowerInvariant() };
-            if (frame.Action.Length > 0) info.Add(frame.Action + (frame.ActionClass.Length > 0 ? " (" + frame.ActionClass + ")" : string.Empty));
+            var program = _model.Snapshot.Program;
+            if (frame.Action.Length > 0) info.Add(BrainWords.Action(program, frame.State, _model.Names) + (frame.ActionClass.Length > 0 ? " (" + frame.ActionClass + ")" : string.Empty));
             if (frame.Outcome.Length > 0) info.Add("→ " + frame.Outcome);
             info.Add(BrainMonitorLook.Seconds(frame.TimeInState));
             if (frame.Uninterruptible) info.Add(frame.Protects ? "uninterruptible: holds back" : "uninterruptible");
             row.Q<Label>("info").text = string.Join("  ·  ", info);
-            row.tooltip = frame.Path + "\nClick to see the ways out of it.";
+            var arguments = BrainWords.Arguments(program, frame.State, _model.Names);
+            row.tooltip = frame.Path + (arguments.Length > 0 ? "\n" + arguments : string.Empty) + "\nClick to see the ways out of it.";
         }
 
         private static VisualElement MakeInterruptRow()
@@ -1596,18 +1603,22 @@ namespace Loreman.Dialogues.Editor
         private void ShowEvents(NpcSnapshot snap)
         {
             _eventTitle.text = snap.Events.Count == 0 ? "No event waits to be heard" : "Waiting to be heard (" + snap.Events.Count + ")";
-            Fill(_eventRows, snap.Events, () => Text(null, "bm-line"), (label, e) => ((Label)label).text = EventText(e));
+            Fill(_eventRows, snap.Events, () => Text(null, "bm-line"), (label, e) =>
+            {
+                ((Label)label).text = EventText(e, _model.Names);
+                label.tooltip = string.Join("\n", e.Fields.Where(f => f.Value.AsId != Guid.Empty).Select(f => f.Key + ": id " + f.Value.AsId.ToString("D")));
+            });
             var log = snap.EventLog.Reverse().Select(e => e.Name + "  " + e.Fate.ToString().ToLowerInvariant() + (e.TakenBy.Length > 0 ? " by " + BrainWords.Path(e.TakenBy) : string.Empty) + "  (" + BrainWords.Ago(snap.WorldTime, e.At) + ")").ToList();
             if (log.Count == 0) log.Add("Nothing recorded yet.");
             Fill(_eventLogRows, log, () => Text(null, "bm-line", "bm-small"), (label, text) => ((Label)label).text = text);
         }
 
-        private static string EventText(NpcEventInfo e)
+        private static string EventText(NpcEventInfo e, NpcNameResolver names)
         {
             var text = e.Name + "   sent " + BrainMonitorLook.Seconds(e.Age) + " ago" + (e.KeepFor > 0 ? ", kept " + BrainMonitorLook.Seconds(e.KeepFor) + " (" + BrainMonitorLook.Seconds(e.Remaining) + " left)" : ", goes at the end of the tick that sees it");
             if (e.Carried) text += ", held back";
             else if (e.Heard) text += ", heard by a tick";
-            if (e.Fields.Count > 0) text += "\n" + string.Join(", ", e.Fields.Select(f => f.Key + " = " + NpcInspector.Format(f.Value)));
+            if (e.Fields.Count > 0) text += "\n" + string.Join(", ", e.Fields.Select(f => f.Key + " = " + NpcInspector.Describe(f.Value, names)));
             return text;
         }
 
@@ -1696,13 +1707,18 @@ namespace Loreman.Dialogues.Editor
                 {
                     var field = new TextField { name = "value", isDelayed = true, style = { flexGrow = 1, flexShrink = 1, minWidth = 40 } };
                     field.RegisterValueChangedCallback(e => CommitMemory(row, e.newValue));
+                    // a reference is shown by its name; what is typed over is its id
+                    field.RegisterCallback<FocusInEvent>(_ =>
+                    {
+                        if (row.userData is VariableTag tag) field.SetValueWithoutNotify(tag.Text);
+                    });
                     editor = field;
                 }
                 editor.userData = wanted;
                 var line = row.Q("line");
                 line.Insert(1, editor);
             }
-            row.userData = new VariableTag { Instance = _model.Selected, Index = variable.Index };
+            row.userData = new VariableTag { Instance = _model.Selected, Index = variable.Index, Text = variable.Text, Display = variable.Display };
             switch (editor)
             {
                 case Toggle toggle:
@@ -1710,19 +1726,21 @@ namespace Loreman.Dialogues.Editor
                     break;
                 case TextField field:
                     var focused = field.focusController?.focusedElement as VisualElement;
-                    if (focused == null || (focused != field && !field.Contains(focused))) field.SetValueWithoutNotify(variable.Text);
+                    if (focused == null || (focused != field && !field.Contains(focused))) field.SetValueWithoutNotify(variable.Display);
                     break;
                 case Label label:
-                    label.text = variable.Text;
+                    label.text = variable.Display;
                     break;
             }
-            row.tooltip = variable.Path + " : " + variable.Type + "\ndefault " + NpcInspector.Format(variable.Default) + (variable.Scope == NpcScope.Param ? "\na parameter: read only" : variable.Editable ? string.Empty : "\nread only");
+            var id = variable.Value.AsId == Guid.Empty ? string.Empty : "\nid " + variable.Value.AsId.ToString("D");
+            row.tooltip = variable.Path + " : " + variable.Type + id + "\ndefault " + NpcInspector.Describe(variable.Default, _model.Names) + (variable.Scope == NpcScope.Param ? "\na parameter: read only" : variable.Editable ? string.Empty : "\nread only");
         }
 
         /// <summary>A value typed into a row of the memory table is given to the variable the row was made for, and only while the NPC it was made for is the one that is selected.</summary>
         internal bool CommitMemory(VisualElement row, string text)
         {
             if (!(row.userData is VariableTag tag) || !ReferenceEquals(tag.Instance, _model.Selected)) return false;
+            if (text == tag.Display && tag.Display != tag.Text) return false; // the name that was shown, given back: nothing was typed
             return _model.SetVariable(tag.Index, text).Ok;
         }
 
@@ -1730,6 +1748,8 @@ namespace Loreman.Dialogues.Editor
         {
             public NpcInstance Instance;
             public int Index;
+            public string Text;
+            public string Display;
         }
 
         private static bool IsFocused(VisualElement element)
@@ -1751,7 +1771,7 @@ namespace Loreman.Dialogues.Editor
                 if (type.Name != _eventPicker.value) continue;
                 foreach (var field in type.Fields)
                 {
-                    var box = new TextField(field.Name) { name = "field-" + field.Name, tooltip = field.Type + (field.IsRequired ? "" : ", default " + NpcInspector.Format(field.Default)) };
+                    var box = new TextField(field.Name) { name = "field-" + field.Name, tooltip = field.Type + (field.IsRequired ? "" : ", default " + NpcInspector.Describe(field.Default, _model.Names)) };
                     box.textEdition.placeholder = field.Type.ToString();
                     box.userData = field.Name;
                     _eventFields.Add(box);

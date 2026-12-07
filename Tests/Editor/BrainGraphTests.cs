@@ -717,6 +717,194 @@ namespace Loreman.Dialogues.Tests
             Assert.IsTrue(shown.Contains(At(graph, "S7").Rect.center), shown + " " + At(graph, "S7").Rect);
         }
 
+        // ── ways around ──
+
+        private static Rect Shrunk(Rect r, float by) => new Rect(r.x + by, r.y + by, r.width - 2 * by, r.height - 2 * by);
+
+        // the states a node is, or lies in
+        private static HashSet<int> Around(BrainProgram program, BrainGraphNode node)
+        {
+            var set = new HashSet<int>();
+            for (var s = node.State; s > 0; s = program.State(s).Parent) set.Add(s);
+            return set;
+        }
+
+        // nothing that is drawn of an arrow (and, for a chip, the line it unfolds to) passes through a block or a frame it neither starts nor ends in, and no chip lies on one
+        private static void AssertAround(BrainGraphModel graph, string what, bool chipsClear = true)
+        {
+            var program = graph.Program;
+            var nodes = graph.Blocks.Concat(graph.Frames).ToList();
+            foreach (var edge in graph.Edges)
+            {
+                var own = Around(program, edge.From);
+                own.UnionWith(Around(program, edge.To));
+                foreach (var node in nodes)
+                {
+                    if (node == edge.From || node == edge.To) continue;
+                    if (node.IsState && own.Contains(node.State)) continue; // a frame around an end
+                    // what lies on top of an end cannot be avoided
+                    if (node.Rect.Overlaps(edge.From.Rect) || node.Rect.Overlaps(edge.To.Rect)) continue;
+                    if (node.Hidden) continue;
+                    // (the words of a failure are made only when there is one: there are a million pairs here)
+                    var inner = Shrunk(node.Rect, 1);
+                    if (BrainGraphRouter.Crosses(edge.Line, inner) || BrainGraphRouter.Crosses(edge.Path, inner))
+                        Assert.Fail(what + ": " + edge + " goes through " + node + " " + node.Rect + ": " + string.Join(" ", edge.Path));
+                    if (edge.Chip && chipsClear && edge.ChipRect.Overlaps(inner))
+                        Assert.Fail(what + ": the chip of " + edge + " lies on " + node);
+                }
+                Assert.GreaterOrEqual(edge.Line.Length, 2);
+                foreach (var point in edge.Path.Concat(edge.Line))
+                    if (point.x < -1 || point.y < -1 || point.x > graph.Size.x + 1 || point.y > graph.Size.y + 1) Assert.Fail(what + ": " + edge + " leaves the canvas at " + point);
+            }
+        }
+
+        [Test]
+        public void No_arrow_of_the_builds_passes_through_a_block_or_a_frame_it_does_not_start_or_end_in()
+        {
+            foreach (var file in new[] { "npc.lorebuild", "npc-stage7.lorebuild", "npc-stage7-edited.lorebuild", "npc-stage7-limits.lorebuild" })
+            {
+                var built = Load(file);
+                var seen = new HashSet<BrainProgram>();
+                foreach (var npc in built.Data.Npcs)
+                {
+                    if (!seen.Add(npc.Program)) continue;
+                    var drawn = BrainGraphModel.Build(npc.Program, built.Layout.For(npc.Id, npc.Program, out _));
+                    AssertAround(drawn, file + " " + npc.Program.Name);
+                    if (npc.Program.StateCount < 100) AssertAround(BrainGraphModel.Build(npc.Program), file + " " + npc.Program.Name + " arranged");
+                }
+            }
+        }
+
+        // states in a grid with arrows across all of it, a frame in the middle of a row, “any time” and “back” arrows
+        private static BrainGraphModel Crowded(float across, float down)
+        {
+            var b = new BrainBuilder("crowd");
+            var go = b.Memory("go", false);
+            var states = new List<NpcStateBuilder>();
+            for (var i = 0; i < 25; i++)
+            {
+                if (i != 12)
+                {
+                    states.Add(b.Probe("S" + i));
+                    continue;
+                }
+                var middle = b.Composite("S12");
+                var inner = middle.Probe("In");
+                var other = middle.Probe("Other");
+                inner.OnSuccess(other);
+                middle.Start(inner);
+                states.Add(middle);
+            }
+            var random = new System.Random(3);
+            for (var i = 0; i < 40; i++)
+            {
+                var from = random.Next(25);
+                states[from].To(states[random.Next(25)]).When(NpcWhen.True(go));
+            }
+            states[10].To(states[14]).On(Shout); // straight through the frame
+            states[2].To(states[22]).On(Shout);
+            states[0].To(states[0]).When(NpcWhen.True(go));
+            foreach (var i in new[] { 4, 11, 20, 24 }) b.Any(states[i]).On(Shout);
+            states[1].OnFinished(BrainBuilder.Back);
+            states[23].OnFinished(BrainBuilder.Back);
+            b.Start(states[0]);
+            var program = b.Build();
+            var places = new Dictionary<long, Vector2>();
+            for (var i = 0; i < 25; i++) places[program.State(program.FindState("S" + i)).Key] = new Vector2(i % 5 * across, i / 5 * down);
+            return BrainGraphModel.Build(program, places);
+        }
+
+        [Test]
+        public void In_a_crowd_of_states_the_arrows_go_around_whether_they_have_much_room_or_little()
+        {
+            var roomy = Crowded(360, 220);
+            AssertAround(roomy, "roomy");
+            Assert.Greater(roomy.Edges.Count(e => e.Routed), 15);
+            var across = roomy.Edges.Single(e => e.From.Title == "S10" && e.To.Title == "S14" && e.Label == "Shout");
+            Assert.IsTrue(across.Routed, "the straight line would go through the frame");
+            AssertAround(Crowded(268, 90), "tight", false);
+            // states on top of each other cannot be gone around, and are still drawn
+            Assert.DoesNotThrow(() => Crowded(40, 20));
+        }
+
+        [Test]
+        public void One_level_full_of_states_and_arrows_is_still_made_without_waiting()
+        {
+            var b = new BrainBuilder("dense");
+            var go = b.Memory("go", false);
+            var states = Enumerable.Range(0, 150).Select(i => b.Probe("S" + i)).ToList();
+            var random = new System.Random(11);
+            for (var i = 0; i < 380; i++) states[random.Next(150)].To(states[random.Next(150)]).When(NpcWhen.True(go));
+            for (var i = 0; i < 20; i++) b.Any(states[random.Next(150)]).On(Shout);
+            b.Start(states[0]);
+            var program = b.Build();
+            var places = new Dictionary<long, Vector2>();
+            // as a careless hand leaves them: in rough rows, none quite where its neighbour is
+            for (var i = 0; i < 150; i++) places[program.State(program.FindState("S" + i)).Key] = new Vector2(i % 12 * 340 + random.Next(60), i / 12 * 190 + random.Next(50));
+
+            var watch = Stopwatch.StartNew();
+            var graph = BrainGraphModel.Build(program, places);
+            var seconds = watch.Elapsed.TotalSeconds;
+            UnityEngine.Debug.Log($"dense level: {graph.Edges.Count} arrows, {graph.Edges.Count(e => e.Routed)} routed, {graph.Edges.Count(e => e.Chip)} chips, {seconds * 1000:0} ms");
+            Assert.Less(seconds, 4);
+            Assert.AreEqual(program.TransitionCount, graph.Edges.Count);
+        }
+
+        [Test]
+        public void A_far_at_any_time_or_back_arrow_is_a_chip_at_its_state_and_a_near_one_a_line()
+        {
+            var guard = Load("npc.lorebuild").Graph(0x401);
+            var chips = guard.Edges.Where(e => e.Chip).ToList();
+            CollectionAssert.AreEquivalent(new[] { "Any time: PlayerTalks", "Any time: Alarm", "done → Back", "done → Back" }, chips.Select(e => e.Words));
+            Assert.IsTrue(guard.AnyState(0).Hidden);
+            Assert.IsTrue(guard.Back(0).Hidden);
+            foreach (var edge in chips)
+            {
+                var any = edge.From.Kind == BrainGraphNodeKind.AnyState;
+                var state = any ? edge.To : edge.From;
+                Assert.Less(BrainGraphEdge.Length(edge.ChipLine), 80, edge.ToString());
+                var atState = any ? edge.ChipLine[edge.ChipLine.Length - 1] : edge.ChipLine[0];
+                Assert.Less(Vector2.Distance(atState, new Vector2(Mathf.Clamp(atState.x, state.Rect.xMin, state.Rect.xMax), Mathf.Clamp(atState.y, state.Rect.yMin, state.Rect.yMax))), 1, "its short arrow touches the state");
+                Assert.AreSame(edge, guard.LabelUnder(edge.ChipRect.center), "a click on the chip is a click on the arrow");
+                Assert.IsTrue(guard.ShowsLabel(edge, 0.4f, true), "it is all there is of the arrow");
+                Assert.IsTrue(guard.AreaOf(edge).Contains(state.Rect.center));
+            }
+            foreach (var a in chips)
+                foreach (var b in chips)
+                    if (a != b) Assert.IsFalse(a.ChipRect.Overlaps(b.ChipRect));
+
+            var near = Load("npc-stage7.lorebuild").Graph(0x7501);
+            Assert.IsFalse(near.Edges.Any(e => e.Chip), "its only “at any time” arrow is short");
+            Assert.IsFalse(near.AnyState(0).Hidden);
+        }
+
+        [Test]
+        public void The_whole_line_of_a_chip_and_its_marker_are_seen_when_the_arrow_is_picked_or_pointed_at()
+        {
+            var graph = Load("npc.lorebuild").Graph(0x401);
+            var view = new BrainGraphView { FixedSize = new Vector2(2400, 1200), Clock = () => 0 };
+            view.Show(graph);
+            view.Refresh();
+            var edge = graph.Edges.First(e => e.Chip && e.From == graph.AnyState(0));
+            var marker = view.Q("any-0");
+            Assert.AreEqual(DisplayStyle.None, marker.style.display.value);
+            Assert.IsFalse(view.Unfolded(edge));
+
+            view.Hover(edge);
+            Assert.IsTrue(view.Unfolded(edge));
+            Assert.AreEqual(DisplayStyle.Flex, marker.style.display.value);
+            view.Hover(null);
+            Assert.AreEqual(DisplayStyle.None, marker.style.display.value);
+
+            var rig = new NpcRig();
+            var npc = rig.World.Spawn(graph.Program, new NpcSpawn { NpcId = Id(0x401) });
+            graph.Apply(NpcInspector.Snapshot(npc), i => NpcInspector.LastVerdict(npc, i), null, -1, 0, edge.Transition);
+            view.Refresh();
+            Assert.IsTrue(view.Unfolded(edge));
+            Assert.AreEqual(DisplayStyle.Flex, marker.style.display.value);
+            Assert.AreSame(edge, graph.EdgeAt(edge.Path[edge.Path.Length / 2], 3), "the line that is shown can be hovered");
+        }
+
         [Test]
         public void A_program_of_a_thousand_states_is_built_and_looked_at_without_waiting()
         {

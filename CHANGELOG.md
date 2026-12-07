@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- **The Brain Monitor shows names instead of ids.** Quests (and quest chains, items, dialogues, speakers, markers, NPCs, lines) are named in the *Why* panel, in the labels and tooltips of the arrows, in the payload of waiting events, in the memory, and on the actions of the states: a state now also says what its action acts on (*StartChain “The lost ring”*, with every argument in the tooltip). The names come from the imported catalogs, in the language of the project, are read once and again after an import. An id no catalog has, or that two catalogs name differently, is shown by its first 8 characters, as before. A memory box shows the name and turns into the id while it has the focus.
+- **Arrows of the graph go around** the blocks and frames they do not start or end in (a plain curve where it hits nothing, else a way of straight runs with rounded corners). An *At any time* or *Back* arrow whose line would be long is a **chip** at its state, with the whole line shown when it is pointed at or picked; a marker with only chips is not drawn. States stay where Loreman has them. The ways are found once for a program and its layout (measured: the brain of 1001 states, the model 80 ms); the search is bounded, so in a level crammed with arrows (150 states and 400 arrows between any of them: about 1 s) those it does not get to are plain curves, which may cross blocks.
+- For tools: `NpcNameResolver`, `NpcInspector.Snapshot(instance, names)` and `Transition(instance, transition, names)`, `NpcInspector.Describe(value, names)`, `NpcInspector.Arguments(program, state, names)`, `NpcVariableInfo.Display` (`Text` is still what can be read back).
+- Not tested here: the window by hand in a real editor (pointing at a chip, the focus of a memory box, tooltips), Play Mode with a real scene, the light skin. The pictures that were looked at were drawn offscreen by an editor panel in the dark skin.
+
 ## 0.20.0
 
 - **The Brain Monitor was redesigned around the four questions of somebody whose NPC does not do what they expect.** Nothing it could do is gone.
