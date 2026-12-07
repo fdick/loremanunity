@@ -1,0 +1,26 @@
+{
+    "name": "Loreman.Dialogues.Samples.NpcCrowd.Tests",
+    "rootNamespace": "Loreman.Dialogues.Samples.NpcCrowdExample.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Loreman.Dialogues.Core",
+        "Loreman.Dialogues.Runtime",
+        "Loreman.Dialogues.Samples.NpcCrowd"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

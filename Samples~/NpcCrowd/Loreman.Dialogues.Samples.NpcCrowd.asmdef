@@ -1,0 +1,17 @@
+{
+    "name": "Loreman.Dialogues.Samples.NpcCrowd",
+    "rootNamespace": "Loreman.Dialogues.Samples.NpcCrowdExample",
+    "references": [
+        "Loreman.Dialogues.Core",
+        "Loreman.Dialogues.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

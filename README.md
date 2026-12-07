@@ -198,7 +198,16 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 
 ## NPC brains (preview)
 
-**Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines, and shows the core alone. For NPCs made in Loreman and put in a scene see **NPC From Loreman** and [NPCs in a scene](#npcs-in-a-scene).
+**Where to start:** import the sample **NPC Basics** (*Package Manager → Loreman → Samples*), open its scene and press Play: a cube patrols, and runs to a spot when you press *Alarm*. It is about 100 lines, and shows the core alone. For NPCs made in Loreman and put in a scene see **NPC From Loreman** and [NPCs in a scene](#npcs-in-a-scene). The guide to the whole tool (what a brain is, a first NPC in ten minutes, the words of the web app, troubleshooting) is [docs/NPC.md in the Loreman repository](https://github.com/fdick/Loreman/blob/main/docs/NPC.md).
+
+**NPC samples**
+
+| Sample | Shows | Needs |
+|---|---|---|
+| **NPC Basics** | `BrainBuilder`, `NpcWorld`, a minimal `IMovement`; a patrol and an alarm that interrupts it and goes *Back* | nothing (no build, no UI package) |
+| **NPC From Loreman** | NPCs made in Loreman: `NPC Brain`, `NPC Marker`, `Transform Movement`, the generated classes filled in by hand; alarm, talk, sleep at night | its own build, `NpcGuard.lorebuild` |
+| **NPC Talk** | interrupt and return as a conversation: a real `DialoguePlayer` dialogue, `NpcDialogueAdapter`, a quest given by the villager (`StartChain`) and `NpcQuestAdapter`, `StateEntered` | its own build, `NpcTalk.lorebuild` (one dialogue, one quest); the brain is written in code |
+| **NPC Crowd** | 1000 to 2000 NPCs with no GameObject: `NpcBodylessMovement`, `NpcDistanceLod`, the counters of the scheduler, a budget, `Save` / `Load` of the whole crowd, Brain Monitor on a world you tick yourself | nothing |
 
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
@@ -544,6 +553,8 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 - **Quests** — a walker goes through a town and moves two quest chains on through zones, with an interaction, a timer, a quest log and saving; it needs no input and no UI package. It brings a demo build of its own, `QuestTown.lorebuild`.
 - **NPC Basics** — the smallest NPC brain: a cube patrols between two points, rests, and reacts to an *Alarm* event by running to a spot and going back (the core only: `BrainBuilder`, `NpcWorld`, a minimal `IMovement`). It needs no build; its tests are inside the sample.
 - **NPC From Loreman** — NPCs made in Loreman, in a scene: `NPC Brain`, `NPC Marker` and `Transform Movement` components, a guard that patrols, is interrupted by an alarm and a talk and goes back, and sleeps at night. It brings a demo build of its own, `NpcGuard.lorebuild`, and the classes of the game written by hand.
+- **NPC Talk** — a villager patrols; the player walks up and presses *Talk*: the patrol is put aside (an interrupt with *Back*), a real dialogue of the sample's build is played, `NpcDialogueAdapter` tells the brain that it is over, the villager gives a quest (`NpcQuestAdapter` tells him when it is done) and goes back to exactly where he was. The brain is written in code; it brings a demo build of its own, `NpcTalk.lorebuild`, and its tests are inside the sample.
+- **NPC Crowd** — a thousand NPCs with no GameObjects, ticked by the scheduler (the distance policy, a budget), with the counters of the scheduler on the screen and **Save** / **Load** of the whole crowd; the numbers measured for 500 and 1000 NPCs are in its README. It needs no build; its tests are inside the sample.
 - **Timeline Dialogue** (needs `com.unity.timeline`) — a dialogue clip on a timeline: the hero walks up, the timeline waits while the guard talks, then the gate opens.
 
 The two UI samples show the usual way to make a screen: a `DialoguePlayer` on a GameObject plays the dialogue, and the screen only listens to its events.

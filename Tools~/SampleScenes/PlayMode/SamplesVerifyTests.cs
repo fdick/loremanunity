@@ -89,7 +89,7 @@ public class SamplesVerifyTests
 
         yield return Until(() => component.IsReady, 60f, "the quests load");
         var quests = component.Quests;
-        Assert.AreEqual(2, quests.Chains.Count);
+        Assert.GreaterOrEqual(quests.Chains.Count, 2, "the sample's two chains (other samples' builds in the project add their own)");
         yield return null;
         Assert.AreEqual(QuestState.Active, quests.StateOf(Meet));
         Assert.IsTrue(guardMarker.activeSelf, "the marker of the active quest");

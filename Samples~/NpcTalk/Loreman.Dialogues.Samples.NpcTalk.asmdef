@@ -1,0 +1,17 @@
+{
+    "name": "Loreman.Dialogues.Samples.NpcTalk",
+    "rootNamespace": "Loreman.Dialogues.Samples.NpcTalkExample",
+    "references": [
+        "Loreman.Dialogues.Core",
+        "Loreman.Dialogues.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

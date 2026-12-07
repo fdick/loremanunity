@@ -28,11 +28,22 @@ the build (`-executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll`: the NPC
 and copy `NpcFromLoreman.unity`, its `.meta`, and the `.meta` of the scripts and of `NpcGuard.lorebuild` back: the scene refers to `NpcBrain`, `NpcMarker`, `TransformMovement` (package scripts) and `NpcFromLoremanDemo` by the ids in their `.meta`.
 `PlayMode/NpcSampleVerifyTests.cs` plays the scene (see below).
 
+## The NPC Talk sample
+
+Only when the demo build changes: `python NpcTalk/make_demo.py "<package>/Samples~/NpcTalk/NpcTalk.lorebuild"` (one dialogue and one quest; the ids are in the script and in `NpcTalkDemo.cs`).
+Copy `Samples~/NpcTalk` (scripts, asmdef, `NpcTalk.lorebuild`, `Tests/`, **with the `.meta` files** once they exist) into `Assets/SamplesSrc/NpcTalk` and `NpcTalk/CreateNpcTalkScene.cs` into `Assets/Editor`, sync the build
+(`-executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll`), run `-executeMethod CreateNpcTalkScene.Create` and copy `NpcTalk.unity` and the `.meta` files back (the scene refers to `NpcTalkDemo` by the id in its `.meta`).
+
+## The NPC Crowd sample
+
+The same with `Samples~/NpcCrowd` and `NpcCrowd/CreateNpcCrowdScene.cs` (`-executeMethod CreateNpcCrowdScene.Create`); it has no build to sync. Its tests (`Tests/`, EditMode) also print the cost of an update and the size of a save: run them
+(`-runTests -testPlatform EditMode -assemblyNames Loreman.Dialogues.Samples.NpcCrowd.Tests`) and read the lines `Loreman NPC Crowd:` in the log.
+
 ## Playing the samples
 
-Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests`, `Samples~/Inventory` and `Samples~/NpcFromLoreman` into `Assets/SamplesSrc`, sync the builds (step 3), then run
+Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests`, `Samples~/Inventory`, `Samples~/NpcFromLoreman`, `Samples~/NpcTalk` and `Samples~/NpcCrowd` into `Assets/SamplesSrc`, sync the builds (step 3), then run
 `-batchmode -projectPath <scratch> -runTests -testPlatform PlayMode -assemblyNames SamplesVerify -testResults <xml>` (without `-nographics` it also saves a picture of the quest scene;
-the path is in the log). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
+the path is in the log). `NpcSampleVerifyTests` plays the three NPC samples: the guards of NPC From Loreman; the villager of NPC Talk (patrol, a talk, a real dialogue advanced line by line, the quest given and done, a dialogue cut short); the crowd of NPC Crowd (counters, a budget, a save and a load) - with a graphics device (no `-nographics`) the last two also save a picture to `<scratch>/s9b-*.png` (the crowd is drawn again by hand before the camera is rendered, the draws of `LateUpdate` are gone by then; `OnGUI` is not in the pictures). The checks press the sample's actions through code: `OnGUI` does not draw in batch mode, so look at the quest log by hand.
 They also open the Quest Monitor on the running sample and press its buttons (without `-nographics` the log line `monitor drawing:` tells whether it was laid out and painted; how it looks is still to be seen by hand).
 
 ## The Quest Monitor before Play Mode

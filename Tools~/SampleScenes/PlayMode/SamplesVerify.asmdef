@@ -8,6 +8,8 @@
         "Loreman.Dialogues.Editor",
         "Loreman.Dialogues.Samples.Quests",
         "Loreman.Dialogues.Samples.NpcFromLoreman",
+        "Loreman.Dialogues.Samples.NpcTalk",
+        "Loreman.Dialogues.Samples.NpcCrowd",
         "Unity.Localization",
         "Unity.ResourceManager",
         "Unity.Addressables"
