@@ -12,13 +12,21 @@ using Object = UnityEngine.Object;
 
 namespace Loreman.Dialogues.Editor
 {
+    /// <summary>The pages of the panel beside the graph.</summary>
+    internal enum BrainMonitorTab
+    {
+        Why,
+        Memory,
+        Events,
+        History,
+    }
+
     /// <summary>
     /// The Brain Monitor (Tools → Loreman → Brain Monitor). In Play Mode: the NPCs of the running game with filters, and for the one that is selected (in the list, or by selecting its object)
-    /// the state machine as it runs, as a graph drawn the way it is drawn in Loreman (<see cref="BrainGraphView"/>) or as lists: the active path, what each transition of the active states answered
-    /// the last time it was judged and why, the interrupt stack, the events, the memory (which
-    /// can be edited), the history; and buttons to send it an event, put it in a state, pause the world, step it, and stop it where a state is entered. Before Play Mode: the NPC Brains of the open
-    /// scenes that have something wrong. What it decides is in <see cref="BrainMonitorModel"/>, <see cref="BrainGraphModel"/> and <see cref="BrainMonitorSceneModel"/>, which are tested without a window; this class draws them.
-    /// It reads what the NPC recorded and never works a condition out again.
+    /// what it does right now in words, its state machine as a graph drawn the way it is drawn in Loreman (<see cref="BrainGraphView"/>), why it does not go elsewhere, its memory (which can be
+    /// edited), events and history; and buttons to send it an event, put it in a state, pause the world, step it, and stop it where a state is entered. Before Play Mode: the NPC Brains of the
+    /// open scenes that have something wrong. What it decides and says is in <see cref="BrainMonitorModel"/>, <see cref="BrainWhy"/>, <see cref="BrainNow"/>, <see cref="BrainGraphModel"/> and
+    /// <see cref="BrainMonitorSceneModel"/>, which are tested without a window; this class draws them. It reads what the NPC recorded and never works a condition out again.
     /// </summary>
     public sealed class BrainMonitorWindow : EditorWindow
     {
@@ -28,6 +36,12 @@ namespace Loreman.Dialogues.Editor
         // changes of a scene come in bursts: they are looked at once, a moment later
         private const int ScanDelayMs = 300;
 
+        private const int RecentMoments = 8;
+        private const string StylePath = "Packages/com.loreman.unity/Editor/Npc/BrainMonitor.uss";
+        private const string AnyProfile = "(any profile)";
+        private const string AnyClass = "(any class)";
+        private const string NextChoice = "What can happen next";
+
         private static readonly NpcTickClass[] Classes = (NpcTickClass[])Enum.GetValues(typeof(NpcTickClass));
 
         // kept over the domain reload of entering Play Mode
@@ -35,12 +49,16 @@ namespace Loreman.Dialogues.Editor
         [SerializeField] private string profile = string.Empty;
         [SerializeField] private string stateFilter = string.Empty;
         [SerializeField] private int tickClass = -1;
+        [SerializeField] private bool filtersOpen;
         [SerializeField] private bool followSelection = true;
         [SerializeField] private bool showAllBrains;
         [SerializeField] private string sceneSearch = string.Empty;
-        [SerializeField] private List<string> closed = new List<string>();
+        [SerializeField] private List<string> opened = new List<string>();
         [SerializeField] private bool graphView = true;
-        [SerializeField] private bool followActive;
+        [SerializeField] private bool followNow = true;
+        [SerializeField] private bool focusView = true;
+        [SerializeField] private BrainMonitorTab tab = BrainMonitorTab.Why;
+        [SerializeField] private string tray = string.Empty;
 
         internal Func<bool> Playing = () => EditorApplication.isPlaying;
 
@@ -56,72 +74,115 @@ namespace Loreman.Dialogues.Editor
         private bool _scanScheduled;
         private bool _built;
         private NpcBrain _pendingBrain;
-        private BrainProgram _sendFor;
-        private BrainProgram _enterFor;
+        private BrainProgram _choicesFor;
         private IVisualElementScheduledItem _poll;
+        private NpcInstance _shown;
+        private int _marked = -1;
+        private int _pickedShown = -1;
+        private int _revealed = -1;
+        private BrainMonitorLayout _layout = BrainMonitorLayout.Beside;
 
+        // toolbar
         private DropdownField _worldPicker;
         private Label _worldLabel;
         private ToolbarButton _pause;
         private ToolbarButton _step;
+        private Label _pausedChip;
+        private ToolbarButton _stops;
         private ToolbarToggle _recordAll;
         private ToolbarToggle _follow;
-        private ToolbarButton _selectInScene;
-        private HelpBox _message;
-        private Label _status;
+
+        // outside Play Mode and empty
+        private EmptyState _message;
         private VisualElement _sceneView;
         private VisualElement _sceneList;
         private Label _sceneSummary;
+
+        // the list
         private VisualElement _content;
         private ToolbarSearchField _searchField;
+        private Button _filterButton;
+        private VisualElement _filters;
         private DropdownField _profileField;
         private DropdownField _classField;
         private TextField _stateField;
         private ListView _list;
         private Label _listSummary;
+        private VisualElement _listEmpty;
+
+        // the selected NPC
         private VisualElement _details;
-        private Label _nothingSelected;
+        private EmptyState _nothing;
         private Label _title;
+        private Label _classChip;
         private Label _subtitle;
-        private HelpBox _hint;
-        private VisualElement _pathRows;
-        private VisualElement _transitionRows;
-        private VisualElement _interruptRows;
-        private VisualElement _eventRows;
-        private VisualElement _eventLogRows;
-        private VisualElement _memoryRows;
-        private VisualElement _historyRows;
-        private Foldout _pathFold;
-        private Foldout _transitionFold;
-        private Foldout _interruptFold;
-        private Foldout _eventFold;
-        private Foldout _memoryFold;
-        private Foldout _historyFold;
+        private Button _selectInScene;
+        private VisualElement _now;
+        private Label _nowBadge;
+        private Label _nowTitle;
+        private Label _nowDoing;
+        private Label _nowNotes;
+        private Button _openSend;
+        private Button _openEnter;
+        private Button _openMemory;
+        private Button _openBreakpoint;
+        private VisualElement _sendTray;
+        private VisualElement _enterTray;
+        private VisualElement _breakpointTray;
         private DropdownField _eventPicker;
         private VisualElement _eventFields;
+        private Button _sendButton;
         private DropdownField _statePicker;
-        private Label _breakpointState;
-        private Foldout _doFold;
+        private DropdownField _breakpointPicker;
         private Button _breakpointToggle;
         private Toggle _breakpointOnly;
         private Button _breakpointClear;
-        private ToolbarToggle _graphTab;
-        private ToolbarToggle _detailsTab;
-        private ToolbarButton _frameAll;
-        private ToolbarToggle _followActive;
-        private Label _layoutNote;
-        private VisualElement _legend;
+
+        // the graph
+        private VisualElement _body;
         private VisualElement _graphArea;
         private BrainGraphView _graphElement;
         private BrainGraphModel _graph;
         private NpcInstance _graphOf;
+        private Label _layoutNote;
+        private VisualElement _legend;
+        private VisualElement _peek;
+        private Label _peekText;
+        private Label _recentNone;
+        private VisualElement _recentRows;
+
+        // the panel
+        private VisualElement _panel;
+        private ToolbarToggle _graphTab;
+        private ToolbarToggle[] _tabs;
+        private ToolbarButton _hideGraph;
+        private ScrollView _detailsScroll;
+        private VisualElement[] _pages;
+        private DropdownField _whyPicker;
+        private VisualElement _whyNext;
+        private Label _whySummary;
+        private VisualElement _transitionRows;
+        private Foldout _pathFold;
+        private VisualElement _pathRows;
+        private Foldout _interruptFold;
+        private VisualElement _interruptRows;
         private VisualElement _statePanel;
         private Label _stateTitle;
+        private Label _stateInfo;
+        private Label _stateSummary;
         private Button _graphBreakpoint;
         private Button _graphEnter;
         private VisualElement _stateRows;
-        private VisualElement _detailsScroll;
-        private int _pickedShown = -1;
+        private VisualElement _memoryRows;
+        private Label _memoryNote;
+        private Label _eventTitle;
+        private VisualElement _eventRows;
+        private VisualElement _eventLogRows;
+        private Label _historyNote;
+        private VisualElement _historyRows;
+
+        private Label _status;
+        private VisualElement _report;
 
         // when the graph was last given what the NPC is; a longer pause than this (the details, a tab in front of the window) and what happened meanwhile is not flashed
         private double _graphLooked = double.NegativeInfinity;
@@ -147,13 +208,36 @@ namespace Loreman.Dialogues.Editor
 
         internal BrainGraphView GraphElement => _graphElement;
 
-        /// <summary>The graph, or the lists (“Details”).</summary>
+        /// <summary>The graph is in view (in a small window it is one of the tabs; hidden, the panel has all the room).</summary>
         internal bool ShowsGraph
         {
             get => graphView;
             set
             {
                 graphView = value;
+                Refresh();
+            }
+        }
+
+        internal BrainMonitorTab Tab
+        {
+            get => tab;
+            set
+            {
+                tab = value;
+                if (_layout == BrainMonitorLayout.Tabs) graphView = false;
+                Refresh();
+            }
+        }
+
+        internal BrainMonitorLayout Layout
+        {
+            get => _layout;
+            set
+            {
+                if (_layout == value) return;
+                _layout = value;
+                graphView = true; // a window that changed shape begins with the graph
                 Refresh();
             }
         }
@@ -312,53 +396,104 @@ namespace Loreman.Dialogues.Editor
             _scanScheduled = false;
             _graph = null;
             _graphOf = null;
-            _sendFor = null;
-            _enterFor = null;
+            _shown = null;
+            _choicesFor = null;
+            _marked = -1;
             _pickedShown = -1;
+            _revealed = -1;
+            _layout = BrainMonitorLayout.Beside;
             _graphLooked = double.NegativeInfinity;
 
-            var toolbar = new Toolbar();
-            _worldPicker = new DropdownField { name = "worlds", style = { flexGrow = 1, flexShrink = 1 } };
-            _worldPicker.RegisterValueChangedCallback(_ =>
-            {
-                if (_worldPicker.index >= 0 && _worldPicker.index < _worlds.Count) _model.Choose(_worlds[_worldPicker.index]);
-            });
-            _worldLabel = new Label { name = "world", style = { flexGrow = 1, flexShrink = 1, alignSelf = Align.Center, marginLeft = 4, overflow = Overflow.Hidden } };
-            _pause = new ToolbarButton(() => _model.TogglePause()) { name = "pause", text = "Pause", tooltip = "Stops the clock of the world: nothing ticks, and the time that passes is not counted, so nothing jumps when it goes on." };
-            _step = new ToolbarButton(() => _model.Step()) { name = "step", text = "Step", tooltip = "Lets the NPCs that are due tick once (one frame), then the world stands still. Pauses the world first if it runs." };
-            _recordAll = new ToolbarToggle { name = "record-all", text = "Record all", tooltip = "Every NPC records what its transitions answered (NpcWorld.Debug), not only the selected one: the answers are there when you select one. A little slower." };
-            _recordAll.RegisterValueChangedCallback(e => _model.RecordAll = e.newValue);
-            _follow = new ToolbarToggle { name = "follow", text = "Follow selection", value = followSelection, tooltip = "Selecting an object that has an NPC Brain selects its NPC here." };
-            _follow.RegisterValueChangedCallback(e => _model.FollowSelection = followSelection = e.newValue);
-            _selectInScene = new ToolbarButton(SelectInScene) { name = "select-in-scene", text = "Select in scene", tooltip = "Selects and pings the object of the NPC (its NPC Brain)." };
-            toolbar.Add(_worldPicker);
-            toolbar.Add(_worldLabel);
-            toolbar.Add(_pause);
-            toolbar.Add(_step);
-            toolbar.Add(_recordAll);
-            toolbar.Add(_follow);
-            toolbar.Add(_selectInScene);
-            root.Add(toolbar);
+            root.AddToClassList("bm-root");
+            var style = AssetDatabase.LoadAssetAtPath<StyleSheet>(StylePath);
+            if (style != null && !root.styleSheets.Contains(style)) root.styleSheets.Add(style);
+            root.focusable = true;
+            root.UnregisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
+            root.RegisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
 
-            _message = new HelpBox(string.Empty, HelpBoxMessageType.Info) { name = "message" };
+            BuildToolbar(root);
+            _message = new EmptyState("message", () => EditorApplication.EnterPlaymode());
             root.Add(_message);
-
             BuildScene(root);
 
-            _content = new VisualElement { name = "content", style = { flexGrow = 1, flexShrink = 1 } };
-            var split = new TwoPaneSplitView(0, 230, TwoPaneSplitViewOrientation.Horizontal) { style = { flexGrow = 1 } };
+            _content = new VisualElement { name = "content", style = { flexGrow = 1, flexShrink = 1, minHeight = 0 } };
+            var split = new TwoPaneSplitView(0, position.width > 0 && position.width < 760 ? 170 : 220, TwoPaneSplitViewOrientation.Horizontal) { style = { flexGrow = 1 } };
             split.Add(BuildList());
             split.Add(BuildDetails());
             _content.Add(split);
             root.Add(_content);
 
-            _status = new Label { name = "report", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, marginLeft = 4, marginTop = 2, marginBottom = 2, flexShrink = 0 } };
-            root.Add(_status);
+            _report = Row("bm-report");
+            _status = new Label { name = "report", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, flexGrow = 1, flexShrink = 1 } };
+            _report.Add(_status);
+            _report.Add(new Button(() => _model.Dismiss()) { text = "✕", tooltip = "Close this message." });
+            root.Add(_report);
 
             _built = true;
             _poll = root.schedule.Execute(Poll).Every(PollMs);
             Follow();
             Refresh();
+        }
+
+        private static VisualElement Row(params string[] classes)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("bm-row");
+            foreach (var c in classes) row.AddToClassList(c);
+            return row;
+        }
+
+        private static Label Text(string name, params string[] classes)
+        {
+            var label = new Label { name = name, enableRichText = false };
+            foreach (var c in classes) label.AddToClassList(c);
+            return label;
+        }
+
+        private static VisualElement Box(string name, params string[] classes)
+        {
+            var box = new VisualElement { name = name };
+            foreach (var c in classes) box.AddToClassList(c);
+            return box;
+        }
+
+        private static void Icon(Button button, string icon)
+        {
+            var content = EditorGUIUtility.IconContent(icon);
+            if (content != null && content.image is Texture2D texture) button.iconImage = Background.FromTexture2D(texture);
+        }
+
+        private void BuildToolbar(VisualElement root)
+        {
+            var toolbar = new Toolbar { style = { flexShrink = 0 } };
+            _worldPicker = new DropdownField { name = "worlds", tooltip = "The world of NPCs that is shown.", style = { flexShrink = 1, minWidth = 80 } };
+            _worldPicker.RegisterValueChangedCallback(_ =>
+            {
+                if (_worldPicker.index >= 0 && _worldPicker.index < _worlds.Count) _model.Choose(_worlds[_worldPicker.index]);
+            });
+            _worldLabel = new Label { name = "world", style = { flexShrink = 1, alignSelf = Align.Center, marginLeft = 4, marginRight = 6, overflow = Overflow.Hidden, textOverflow = TextOverflow.Ellipsis, whiteSpace = WhiteSpace.NoWrap } };
+            _pause = new ToolbarButton(() => _model.TogglePause()) { name = "pause", text = "Pause", tooltip = "Space. Stops the clock of the NPC world: nothing ticks, and the time that passes is not counted, so nothing jumps when it goes on. The rest of the game runs." };
+            _step = new ToolbarButton(() => _model.Step()) { name = "step", text = "Step", tooltip = "S. Lets the NPCs that are due think once (one frame), then the world stands still. Pauses the world first if it runs." };
+            Icon(_pause, "PauseButton");
+            Icon(_step, "StepButton");
+            _pausedChip = Text("paused", "bm-chip", "bm-tone-paused", "bm-bold");
+            _pausedChip.text = "NPCs PAUSED";
+            _pausedChip.style.alignSelf = Align.Center;
+            _stops = new ToolbarButton(() => OpenTray("breakpoint", true)) { name = "breakpoints", tooltip = "The breakpoints of this world." };
+            _recordAll = new ToolbarToggle { name = "record-all", text = "Record all", tooltip = "Every NPC records why its arrows did or did not fire (NpcWorld.Debug), not only the selected one: the reasons are there the moment you select one. A little slower." };
+            _recordAll.RegisterValueChangedCallback(e => _model.RecordAll = e.newValue);
+            _follow = new ToolbarToggle { name = "follow", text = "Follow selection", value = followSelection, tooltip = "Selecting an object that has an NPC Brain (in the Hierarchy or the Scene) shows its NPC here." };
+            _follow.RegisterValueChangedCallback(e => _model.FollowSelection = followSelection = e.newValue);
+            toolbar.Add(_worldPicker);
+            toolbar.Add(_worldLabel);
+            toolbar.Add(_pause);
+            toolbar.Add(_step);
+            toolbar.Add(_pausedChip);
+            toolbar.Add(new VisualElement { style = { flexGrow = 1 } });
+            toolbar.Add(_stops);
+            toolbar.Add(_recordAll);
+            toolbar.Add(_follow);
+            root.Add(toolbar);
         }
 
         private void Poll()
@@ -380,27 +515,28 @@ namespace Loreman.Dialogues.Editor
         private void BuildScene(VisualElement root)
         {
             _sceneView = new VisualElement { name = "scene", style = { flexGrow = 1, flexShrink = 1 } };
-            var bar = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginTop = 2, marginBottom = 2 } };
+            var bar = new Toolbar();
             var find = new ToolbarSearchField { name = "scene-search", tooltip = "Words of the path of the object or of a problem.", style = { flexGrow = 1, flexShrink = 1, width = Length.Auto() } };
             find.SetValueWithoutNotify(sceneSearch);
+            Placeholder(find, "Search objects and problems");
             find.RegisterValueChangedCallback(e =>
             {
                 _scene.Search = sceneSearch = e.newValue;
                 Refresh();
             });
-            var all = new Toggle { name = "scene-all", text = "Show all NPC Brains", value = showAllBrains, style = { marginLeft = 6 } };
+            var all = new ToolbarToggle { name = "scene-all", text = "Show all NPC Brains", value = showAllBrains, tooltip = "Lists the NPC Brains without a problem too." };
             all.RegisterValueChangedCallback(e =>
             {
                 _scene.ShowAll = showAllBrains = e.newValue;
                 RequestScan();
                 ScanNow();
             });
-            var refresh = new Button(ScanNow) { name = "scene-refresh", text = "Refresh", style = { marginLeft = 6 } };
+            var refresh = new ToolbarButton(ScanNow) { name = "scene-refresh", text = "Check again" };
             bar.Add(find);
             bar.Add(all);
             bar.Add(refresh);
             _sceneView.Add(bar);
-            _sceneSummary = new Label { name = "scene-summary", style = { opacity = 0.75f, marginLeft = 4, marginBottom = 2 } };
+            _sceneSummary = Text("scene-summary", "bm-dim", "bm-line");
             _sceneView.Add(_sceneSummary);
             var scroll = new ScrollView { style = { flexGrow = 1, flexShrink = 1 } };
             _sceneList = new VisualElement { name = "scene-rows" };
@@ -409,18 +545,39 @@ namespace Loreman.Dialogues.Editor
             root.Add(_sceneView);
         }
 
+        private static void Placeholder(ToolbarSearchField field, string words)
+        {
+            var text = field.Q<TextField>();
+            if (text == null) return;
+            text.textEdition.placeholder = words;
+            text.textEdition.hidePlaceholderOnFocus = false;
+        }
+
         private VisualElement BuildList()
         {
-            var left = new VisualElement { name = "left", style = { minWidth = 160, flexGrow = 1, flexShrink = 1 } };
-            _searchField = new ToolbarSearchField { name = "search", tooltip = "Words of the name, the id or the profile of an NPC.", style = { width = Length.Auto(), marginTop = 2 } };
-            _searchField.SetValueWithoutNotify(search);
-            _searchField.RegisterValueChangedCallback(e => _model.Search = search = e.newValue);
-            left.Add(_searchField);
+            var left = Box("left", "bm-left");
+            left.style.minWidth = 150;
+            left.style.flexGrow = 1;
+            left.style.flexShrink = 1;
 
-            var filters = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 2 } };
-            _profileField = new DropdownField { name = "profile", tooltip = "Only the NPCs of this profile.", style = { flexGrow = 1, minWidth = 80 } };
+            var bar = new Toolbar();
+            _searchField = new ToolbarSearchField { name = "search", tooltip = "Words of the name, the id or the profile of an NPC.", style = { flexGrow = 1, flexShrink = 1, width = Length.Auto(), minWidth = 0 } };
+            _searchField.SetValueWithoutNotify(search);
+            Placeholder(_searchField, "Search NPCs");
+            _searchField.RegisterValueChangedCallback(e => _model.Search = search = e.newValue);
+            _filterButton = new ToolbarButton(() =>
+            {
+                filtersOpen = !filtersOpen;
+                Refresh();
+            }) { name = "filters-toggle", text = "Filters", tooltip = "Narrow the list by profile, tick class or the state the NPC is in." };
+            bar.Add(_searchField);
+            bar.Add(_filterButton);
+            left.Add(bar);
+
+            _filters = Box("filters", "bm-filters");
+            _profileField = new DropdownField("Profile") { name = "profile", tooltip = "Only the NPCs of this profile." };
             _profileField.RegisterValueChangedCallback(e => _model.ProfileFilter = profile = e.newValue == AnyProfile ? string.Empty : e.newValue);
-            _classField = new DropdownField { name = "tick-class", tooltip = "Only the NPCs ticked in this class.", style = { width = 80 } };
+            _classField = new DropdownField("Tick") { name = "tick-class", tooltip = "Only the NPCs ticked in this class (how often they think)." };
             _classField.choices = new List<string> { AnyClass }.Concat(Classes.Select(c => c.ToString())).ToList();
             _classField.SetValueWithoutNotify(tickClass >= 0 ? ((NpcTickClass)tickClass).ToString() : AnyClass);
             _classField.RegisterValueChangedCallback(e =>
@@ -429,21 +586,26 @@ namespace Loreman.Dialogues.Editor
                 _model.TickClassFilter = picked;
                 tickClass = picked.HasValue ? (int)picked.Value : -1;
             });
-            filters.Add(_profileField);
-            filters.Add(_classField);
-            left.Add(filters);
-            _stateField = new TextField { name = "state-filter", tooltip = "A word of the path of the state the NPC is in (“Patrol”, “Sleep”).", value = stateFilter, style = { marginTop = 2 } };
-            _stateField.label = "In state";
-            _stateField.labelElement.style.minWidth = 50;
+            _stateField = new TextField("In state") { name = "state-filter", tooltip = "A word of the path of the state the NPC is in (“Patrol”, “Sleep”).", value = stateFilter };
             _stateField.RegisterValueChangedCallback(e => _model.StateFilter = stateFilter = e.newValue);
-            left.Add(_stateField);
+            _filters.Add(_profileField);
+            _filters.Add(_classField);
+            _filters.Add(_stateField);
+            _filters.Add(new Button(ClearFilters) { name = "filters-clear", text = "Clear filters" });
+            left.Add(_filters);
 
-            _listSummary = new Label { name = "list-summary", style = { opacity = 0.7f, marginLeft = 4, marginTop = 2 } };
+            _listSummary = Text("list-summary", "bm-dim", "bm-small", "bm-line");
             left.Add(_listSummary);
+            _listEmpty = Box("list-empty", "bm-empty");
+            var none = new Label("No NPC matches the search and filters.");
+            none.AddToClassList("bm-empty-body");
+            _listEmpty.Add(none);
+            _listEmpty.Add(new Button(ClearFilters) { text = "Show all NPCs" });
+            left.Add(_listEmpty);
             _list = new ListView
             {
                 name = "instances",
-                fixedItemHeight = 36,
+                fixedItemHeight = 38,
                 selectionType = SelectionType.Single,
                 showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly,
                 style = { flexGrow = 1 },
@@ -460,17 +622,26 @@ namespace Loreman.Dialogues.Editor
             return left;
         }
 
-        private const string AnyProfile = "(any profile)";
-        private const string AnyClass = "(any class)";
+        internal void ClearFilters()
+        {
+            search = profile = stateFilter = string.Empty;
+            tickClass = -1;
+            _searchField.SetValueWithoutNotify(string.Empty);
+            _stateField.SetValueWithoutNotify(string.Empty);
+            _model.ClearFilters();
+        }
 
         private static VisualElement MakeListItem()
         {
-            var item = new VisualElement { style = { flexDirection = FlexDirection.Column, justifyContent = Justify.Center, paddingLeft = 4, paddingRight = 4 } };
-            var top = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            top.Add(new Label { name = "name", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden, unityFontStyleAndWeight = FontStyle.Bold } });
-            top.Add(new Label { name = "class", enableRichText = false, style = { flexShrink = 0, opacity = 0.7f, marginLeft = 4 } });
+            var item = Box(null, "bm-item");
+            var top = Row();
+            top.Add(new Label { name = "name", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden, textOverflow = TextOverflow.Ellipsis, whiteSpace = WhiteSpace.NoWrap, unityFontStyleAndWeight = FontStyle.Bold } });
+            top.Add(Text("class", "bm-chip"));
             item.Add(top);
-            item.Add(new Label { name = "state", enableRichText = false, style = { overflow = Overflow.Hidden, opacity = 0.75f, fontSize = 11 } });
+            var bottom = Row();
+            bottom.Add(new Label { name = "state", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden, textOverflow = TextOverflow.Ellipsis, whiteSpace = WhiteSpace.NoWrap, opacity = 0.75f, fontSize = 11 } });
+            bottom.Add(Text("marker", "bm-chip"));
+            item.Add(bottom);
             return item;
         }
 
@@ -478,194 +649,273 @@ namespace Loreman.Dialogues.Editor
         {
             if (index < 0 || index >= _rows.Count) return;
             var row = _rows[index];
-            item.Q<Label>("name").text = row.Name + (row.Paused ? "  (held)" : string.Empty);
+            item.Q<Label>("name").text = row.Name;
             item.Q<Label>("class").text = row.TickClass.ToString();
-            item.Q<Label>("state").text = row.State;
+            item.Q<Label>("state").text = BrainWords.Path(row.State);
+            var marker = item.Q<Label>("marker");
+            var kind = BrainMonitorRules.MarkerOf(row.Instance);
+            marker.text = BrainMonitorRules.Word(kind);
+            foreach (var each in (BrainRowMarker[])Enum.GetValues(typeof(BrainRowMarker)))
+                marker.EnableInClassList("bm-marker-" + each.ToString().ToLowerInvariant(), each == kind);
+            Display(marker, kind != BrainRowMarker.None);
+            item.tooltip = row.Name + "\n" + BrainWords.Path(row.State) + "\nprofile " + row.Profile + "\ntick class " + row.TickClass
+                + (kind == BrainRowMarker.None ? string.Empty : "\n" + BrainMonitorRules.Explain(kind));
         }
 
         private VisualElement BuildDetails()
         {
-            var right = new VisualElement { name = "right", style = { flexGrow = 1, flexShrink = 1, minWidth = 260 } };
-            _nothingSelected = new Label("Select an NPC in the list, or select an object that has an NPC Brain.") { name = "nothing", style = { opacity = 0.7f, marginLeft = 6, marginTop = 6, whiteSpace = WhiteSpace.Normal } };
-            right.Add(_nothingSelected);
-            _details = new VisualElement { name = "details", style = { flexGrow = 1, flexShrink = 1 } };
+            var right = new VisualElement { name = "right", style = { flexGrow = 1, flexShrink = 1, minWidth = 300, minHeight = 0 } };
+            _nothing = new EmptyState("nothing", null);
+            right.Add(_nothing);
+            _details = new VisualElement { name = "details", style = { flexGrow = 1, flexShrink = 1, minHeight = 0 } };
             right.Add(_details);
+            _details.RegisterCallback<GeometryChangedEvent>(e =>
+            {
+                if (e.newRect.width > 0 && e.newRect.height > 0) Layout = BrainMonitorRules.LayoutFor(e.newRect.width, e.newRect.height);
+            });
 
-            _title = new Label { name = "title", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 14, marginLeft = 4, marginTop = 4 } };
-            _subtitle = new Label { name = "subtitle", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, opacity = 0.8f, marginLeft = 4, marginBottom = 2 } };
-            _hint = new HelpBox(string.Empty, HelpBoxMessageType.Info) { name = "hint" };
-            _details.Add(_title);
-            _details.Add(_subtitle);
-            _details.Add(_hint);
+            var head = Row("bm-head");
+            _title = Text("title", "bm-title");
+            _classChip = Text("class-chip", "bm-chip");
+            _subtitle = Text("subtitle", "bm-dim", "bm-small");
+            _subtitle.style.marginLeft = 8;
+            _subtitle.style.flexShrink = 100;
+            _subtitle.style.flexGrow = 1;
+            _subtitle.style.overflow = Overflow.Hidden;
+            _subtitle.style.textOverflow = TextOverflow.Ellipsis;
+            _subtitle.style.whiteSpace = WhiteSpace.NoWrap;
+            _selectInScene = new Button(SelectInScene) { name = "select-in-scene", text = "Select in scene", tooltip = "Selects and pings the object of the NPC (its NPC Brain)." };
+            head.Add(_title);
+            head.Add(_classChip);
+            head.Add(_subtitle);
+            head.Add(_selectInScene);
+            _details.Add(head);
 
-            _details.Add(BuildDo());
-            BuildViewBar(_details);
-            _details.Add(BuildGraph());
-            _detailsScroll = new ScrollView { name = "details-scroll", style = { flexGrow = 1, flexShrink = 1 } };
-            _details.Add(_detailsScroll);
+            _now = Box("now", "bm-now");
+            var line = Row();
+            line.style.flexWrap = Wrap.Wrap;
+            _nowBadge = Text("now-badge", "bm-badge");
+            _nowTitle = Text("now-title", "bm-now-title");
+            _nowDoing = Text("now-doing", "bm-now-doing");
+            line.Add(_nowBadge);
+            line.Add(_nowTitle);
+            line.Add(_nowDoing);
+            _now.Add(line);
+            _nowNotes = Text("now-notes", "bm-now-notes");
+            _now.Add(_nowNotes);
+            _details.Add(_now);
 
-            _pathRows = new VisualElement { name = "path-rows" };
-            _pathFold = Section("path", "Active path", _pathRows);
-            _transitionRows = new VisualElement { name = "transition-rows" };
-            _transitionFold = Section("transitions", "Transitions of the active states: what each answered when it was last judged", _transitionRows);
-            _interruptRows = new VisualElement { name = "interrupt-rows" };
-            _interruptFold = Section("interrupts", "Interrupts", _interruptRows);
-            var events = new VisualElement();
-            _eventRows = new VisualElement { name = "event-rows" };
-            _eventLogRows = new VisualElement { name = "event-log-rows", style = { marginTop = 4 } };
-            events.Add(_eventRows);
-            events.Add(_eventLogRows);
-            _eventFold = Section("events", "Events", events);
-            _memoryRows = new VisualElement { name = "memory-rows" };
-            _memoryFold = Section("memory", "Memory", _memoryRows);
-            _historyRows = new VisualElement { name = "history-rows" };
-            _historyFold = Section("history", "History", _historyRows);
+            BuildActions(_details);
+
+            _body = Box("body", "bm-body");
+            _body.Add(BuildGraph());
+            _body.Add(BuildPanel());
+            _details.Add(_body);
             return right;
         }
 
-        private Foldout Section(string key, string title, VisualElement body)
-        {
-            var fold = new Foldout { name = "section-" + key, text = title, value = !closed.Contains(key), style = { marginTop = 4 } };
-            fold.style.unityFontStyleAndWeight = FontStyle.Bold;
-            fold.RegisterValueChangedCallback(e =>
-            {
-                if (e.target != fold) return; // a foldout inside this one
-                if (e.newValue) closed.Remove(key);
-                else if (!closed.Contains(key)) closed.Add(key);
-            });
-            body.style.unityFontStyleAndWeight = FontStyle.Normal;
-            fold.Add(body);
-            _detailsScroll.Add(fold);
-            return fold;
-        }
+        // ── what can be done to the selected NPC ──
 
-        private VisualElement BuildDo()
+        private void BuildActions(VisualElement into)
         {
-            var box = new Foldout { name = "section-do", text = "Do", value = DoOpen, style = { marginTop = 4, flexShrink = 0 } };
-            _doFold = box;
-            box.style.unityFontStyleAndWeight = FontStyle.Bold;
-            box.RegisterValueChangedCallback(e =>
-            {
-                if (e.target != box) return;
-                // over the graph the box takes room from it: there it starts closed, and what is kept is that it was opened
-                var key = graphView ? "do-open-over-graph" : "do";
-                var keep = graphView ? e.newValue : !e.newValue;
-                if (!keep) closed.Remove(key);
-                else if (!closed.Contains(key)) closed.Add(key);
-            });
+            var actions = Box("actions", "bm-actions");
+            _openSend = new Button(() => OpenTray("send", false)) { name = "open-send", text = "Send event ▾", tooltip = "Make this NPC hear one of the events its brain listens to." };
+            _openEnter = new Button(() => OpenTray("enter", false)) { name = "open-enter", text = "Go to state ▾", tooltip = "Put this NPC in any state now." };
+            _openMemory = new Button(() => Tab = BrainMonitorTab.Memory) { name = "open-memory", text = "Set a value", tooltip = "The memory of this NPC: type a new value and press Enter." };
+            _openBreakpoint = new Button(() => OpenTray("breakpoint", false)) { name = "open-breakpoint", text = "Breakpoint ▾", tooltip = "Pause the NPCs the moment a state is entered." };
+            actions.Add(_openSend);
+            actions.Add(_openEnter);
+            actions.Add(_openMemory);
+            actions.Add(_openBreakpoint);
+            into.Add(actions);
 
-            var send = new VisualElement { name = "send", style = { flexDirection = FlexDirection.Row, alignItems = Align.FlexStart, flexWrap = Wrap.Wrap } };
-            _eventPicker = new DropdownField("Send event") { name = "send-event", tooltip = "An event the brain of this NPC listens to." };
-            _eventPicker.labelElement.style.minWidth = 70;
+            _sendTray = Box("tray-send", "bm-tray");
+            _eventPicker = new DropdownField("Event") { name = "send-event", tooltip = "An event the brain of this NPC listens to." };
             _eventPicker.RegisterValueChangedCallback(_ => ShowEventFields());
             _eventFields = new VisualElement { name = "event-fields", style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap } };
-            var sendButton = new Button(SendPickedEvent) { name = "send", text = "Send", tooltip = "The NPC hears it at its next tick (a world that is paused: after a step)." };
-            send.Add(_eventPicker);
-            send.Add(_eventFields);
-            send.Add(sendButton);
-            box.Add(send);
+            _sendButton = new Button(SendPickedEvent) { name = "send", text = "Send", tooltip = "The NPC hears it at its next tick (a world that is paused: after a step)." };
+            _sendTray.Add(_eventPicker);
+            _sendTray.Add(_eventFields);
+            _sendTray.Add(_sendButton);
+            into.Add(_sendTray);
 
-            var enter = new VisualElement { name = "enter", style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexWrap = Wrap.Wrap } };
-            _statePicker = new DropdownField("Enter state") { name = "enter-state", tooltip = "Puts the NPC in this state now: what it was doing is left, the states above it that are not active are entered on the way." };
-            _statePicker.labelElement.style.minWidth = 70;
-            enter.Add(_statePicker);
-            enter.Add(new Button(EnterState) { name = "enter", text = "Enter", tooltip = "Leaves the state the NPC is in and enters this one." });
-            box.Add(enter);
+            _enterTray = Box("tray-enter", "bm-tray");
+            _statePicker = StatePicker("enter-state", "State", "Leaves what the NPC is doing and enters this state; the states above it that are not active are entered on the way.");
+            _enterTray.Add(_statePicker);
+            _enterTray.Add(new Button(EnterPickedState) { name = "enter", text = "Go there now" });
+            into.Add(_enterTray);
 
-            var stop = new VisualElement { name = "breakpoint", style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexWrap = Wrap.Wrap } };
-            _breakpointState = new Label { name = "breakpoint-state", enableRichText = false, style = { marginRight = 6 } };
-            _breakpointToggle = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "breakpoint-toggle", text = "Breakpoint" };
-            _breakpointOnly = new Toggle("Only this NPC") { name = "breakpoint-only", tooltip = "Stop only when this NPC enters the state, not any NPC that has it.", style = { marginLeft = 6 } };
+            _breakpointTray = Box("tray-breakpoint", "bm-tray");
+            _breakpointPicker = StatePicker("breakpoint-state", "When it enters", "The state to stop at. Clicking a state in the graph picks it too.");
+            _breakpointPicker.RegisterValueChangedCallback(e => _model.SelectState(_model.Snapshot?.Program.FindState(e.newValue) ?? -1));
+            _breakpointToggle = new Button(TogglePickedBreakpoint) { name = "breakpoint-toggle", text = "Set breakpoint" };
+            _breakpointOnly = new Toggle { name = "breakpoint-only", text = "Only this NPC", tooltip = "Stop only when this NPC enters the state, not any NPC that has it.", style = { marginLeft = 6 } };
             _breakpointClear = new Button(() => _model.ClearBreakpoints()) { name = "breakpoint-clear", text = "Clear all", style = { marginLeft = 6 } };
-            stop.Add(_breakpointState);
-            stop.Add(_breakpointToggle);
-            stop.Add(_breakpointOnly);
-            stop.Add(_breakpointClear);
-            box.Add(stop);
-            return box;
+            _breakpointTray.Add(_breakpointPicker);
+            _breakpointTray.Add(_breakpointToggle);
+            _breakpointTray.Add(_breakpointOnly);
+            _breakpointTray.Add(_breakpointClear);
+            into.Add(_breakpointTray);
         }
 
-        private bool DoOpen => graphView ? closed.Contains("do-open-over-graph") : !closed.Contains("do");
+        private static DropdownField StatePicker(string name, string label, string tooltip) =>
+            new DropdownField(label) { name = name, tooltip = tooltip, formatListItemCallback = BrainWords.Path, formatSelectedValueCallback = BrainWords.Path };
+
+        private void OpenTray(string which, bool stay)
+        {
+            tray = tray == which && !stay ? string.Empty : which;
+            Refresh();
+        }
+
+        private void TogglePickedBreakpoint()
+        {
+            var program = _model.Snapshot?.Program;
+            if (program == null) return;
+            if (_model.SelectedState <= 0) _model.SelectState(program.FindState(_breakpointPicker.value));
+            _model.ToggleBreakpoint(_breakpointOnly.value);
+        }
 
         // ── the graph ──
 
-        private void BuildViewBar(VisualElement into)
-        {
-            var bar = new Toolbar { name = "view-bar", style = { flexShrink = 0 } };
-            _graphTab = new ToolbarToggle { name = "view-graph", text = "Graph", tooltip = "The brain as a graph, drawn as in Loreman, with what the NPC does now." };
-            _graphTab.RegisterValueChangedCallback(_ => ShowsGraph = true);
-            _detailsTab = new ToolbarToggle { name = "view-details", text = "Details", tooltip = "The active path, the transitions, the interrupts, the events, the memory and the history." };
-            _detailsTab.RegisterValueChangedCallback(_ => ShowsGraph = false);
-            _frameAll = new ToolbarButton(() => _graphElement.FrameAll()) { name = "frame-all", text = "Frame all", tooltip = "The whole brain in view. Middle drag (or Alt and drag) moves the canvas, the wheel zooms." };
-            _followActive = new ToolbarToggle { name = "follow-active", text = "Follow active", value = followActive, tooltip = "When the NPC goes to a state that is not seen, the canvas goes there." };
-            _followActive.RegisterValueChangedCallback(e => _graphElement.FollowActive = followActive = e.newValue);
-            _layoutNote = new Label { name = "layout-note", enableRichText = false, style = { fontSize = 11, opacity = 0.65f, alignSelf = Align.Center, marginLeft = 6, overflow = Overflow.Hidden, flexShrink = 1 } };
-            bar.Add(_graphTab);
-            bar.Add(_detailsTab);
-            bar.Add(_frameAll);
-            bar.Add(_followActive);
-            bar.Add(_layoutNote);
-            into.Add(bar);
-        }
-
         private VisualElement BuildGraph()
         {
-            _graphArea = new VisualElement { name = "graph-area", style = { flexGrow = 1, flexShrink = 1 } };
+            _graphArea = Box("graph-area", "bm-graph-column");
 
-            _legend = new VisualElement { name = "legend", style = { flexDirection = FlexDirection.Row, flexShrink = 0, overflow = Overflow.Hidden, paddingLeft = 4 } };
-            LegendKey(_legend, BrainGraphView.LeafLine, "active", "What the NPC is doing; the states around it have a blue frame.");
-            LegendKey(_legend, BrainGraphView.AsideLine, "put aside", "An interrupt put it aside: it waits for its “Back”.");
-            LegendKey(_legend, BrainGraphView.BreakpointColour, "breakpoint", "The world pauses when the state is entered.");
-            foreach (var verdict in new[] { NpcTransitionVerdict.Fired, NpcTransitionVerdict.ConditionFalse, NpcTransitionVerdict.NoEvent, NpcTransitionVerdict.BlockedByCooldown, NpcTransitionVerdict.BlockedByMaxFires, NpcTransitionVerdict.BlockedByUninterruptible, NpcTransitionVerdict.OverBudget })
-                LegendKey(_legend, BrainMonitorLook.Colour(verdict), "→ " + BrainMonitorLook.Word(verdict), "An arrow of this colour answered so the last time it was judged. Hover it for the reason.");
-            LegendKey(_legend, new Color32(0x80, 0x86, 0x92, 0xff), "→ " + BrainMonitorLook.Word(NpcTransitionVerdict.NotJudged), "Never judged while this NPC was recorded. A faint arrow: its state is not active now.");
-            _graphArea.Add(_legend);
+            var bar = new Toolbar { name = "view-bar", style = { flexShrink = 0 } };
+            var current = new ToolbarButton(() => _graphElement.FrameCurrent()) { name = "frame-current", text = "Current", tooltip = "F. Bring what the NPC is doing into view." };
+            var all = new ToolbarButton(() => _graphElement.FrameAll()) { name = "frame-all", text = "Whole brain", tooltip = "A. The whole brain in view." };
+            var follow = new ToolbarToggle { name = "follow-active", text = "Follow", value = followNow, tooltip = "When the NPC goes to a state that is not seen, the graph moves there." };
+            follow.RegisterValueChangedCallback(e => _graphElement.FollowActive = followNow = e.newValue);
+            var focus = new ToolbarToggle { name = "focus", text = "Focus", value = focusView, tooltip = "Dim what cannot happen now, and show the words of those arrows only that can. Hover any other arrow to read it." };
+            focus.RegisterValueChangedCallback(e => _graphElement.Focus = focusView = e.newValue);
+            _layoutNote = new Label { name = "layout-note", enableRichText = false, style = { fontSize = 11, opacity = 0.6f, alignSelf = Align.Center, marginLeft = 6, marginRight = 4, overflow = Overflow.Hidden, textOverflow = TextOverflow.Ellipsis, whiteSpace = WhiteSpace.NoWrap, flexShrink = 100, flexGrow = 1, unityTextAlign = TextAnchor.MiddleRight } };
+            var help = new ToolbarToggle { name = "legend-toggle", text = "?", tooltip = "What the colours mean, the mouse and the keys." };
+            help.RegisterValueChangedCallback(e => Display(_legend, e.newValue));
+            bar.Add(current);
+            bar.Add(all);
+            bar.Add(follow);
+            bar.Add(focus);
+            bar.Add(_layoutNote);
+            bar.Add(help);
+            _graphArea.Add(bar);
 
-            _graphElement = new BrainGraphView { FollowActive = followActive };
-            _graphElement.Picked += state => _model.SelectState(state);
+            var wrap = new VisualElement { style = { flexGrow = 1, flexShrink = 1, minHeight = 0 } };
+            _graphElement = new BrainGraphView { FollowActive = followNow, Focus = focusView };
+            _graphElement.Picked += PickState;
+            _graphElement.PickedTransition += PickArrow;
+            _graphElement.PickedNothing += () =>
+            {
+                _marked = -1;
+                _model.SelectState(-1);
+            };
             _graphElement.Menu = StateMenu;
             _graphElement.Describe = edge =>
                 _model.Selected == null || _graph == null ? string.Empty : BrainGraphModel.Describe(_graph.Program, edge, NpcInspector.Transition(_model.Selected, edge.Transition));
-            _graphArea.Add(_graphElement);
+            wrap.Add(_graphElement);
 
-            _statePanel = new VisualElement { name = "state-panel", style = { flexShrink = 0, maxHeight = Length.Percent(40), borderTopWidth = 1, borderTopColor = new Color(0.5f, 0.5f, 0.5f, 0.4f), paddingLeft = 4 } };
-            var top = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexShrink = 0 } };
-            _stateTitle = new Label { name = "state-title", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold, flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden } };
-            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Set breakpoint" };
-            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Enter state", tooltip = "Leaves the state the NPC is in and enters this one." };
-            var close = new Button(() => _model.SelectState(-1)) { name = "graph-close", text = "Close", tooltip = "Lets the state go." };
-            top.Add(_stateTitle);
-            top.Add(_graphBreakpoint);
-            top.Add(_graphEnter);
-            top.Add(close);
-            _statePanel.Add(top);
-            var scroll = new ScrollView { style = { flexShrink = 1 } };
-            _stateRows = new VisualElement { name = "state-rows" };
-            scroll.Add(_stateRows);
-            _statePanel.Add(scroll);
-            _graphArea.Add(_statePanel);
+            _legend = BuildLegend();
+            wrap.Add(_legend);
+            Display(_legend, false);
+
+            _peek = Box("peek", "bm-peek");
+            _peekText = Text("peek-text", "bm-wrap");
+            _peekText.style.flexGrow = 1;
+            _peekText.style.flexShrink = 1;
+            _peek.Add(_peekText);
+            _peek.Add(new Button(() => Tab = BrainMonitorTab.Why) { text = "Why ›" });
+            wrap.Add(_peek);
+            _graphArea.Add(wrap);
+
+            var recent = Box("recent", "bm-recent");
+            var label = new Label("Recent") { tooltip = "What the NPC did last, the newest first. Click one to see its arrow." };
+            label.AddToClassList("bm-dim");
+            label.AddToClassList("bm-small");
+            recent.Add(label);
+            // the strip is there from the start: one that appeared later would move the graph under the eyes
+            _recentNone = Text("recent-none", "bm-dim", "bm-small");
+            _recentNone.text = "nothing yet: what the NPC does from now on is listed here";
+            _recentNone.style.marginLeft = 6;
+            recent.Add(_recentNone);
+            _recentRows = Row();
+            _recentRows.name = "recent-rows";
+            recent.Add(_recentRows);
+            _graphArea.Add(recent);
             return _graphArea;
         }
 
-        private static void LegendKey(VisualElement legend, Color colour, string word, string tooltip)
+        private static VisualElement BuildLegend()
         {
-            var key = new VisualElement { tooltip = tooltip, style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginRight = 8, flexShrink = 0 } };
-            key.Add(new VisualElement { style = { width = 9, height = 9, marginRight = 3, backgroundColor = colour } });
-            key.Add(new Label(word) { style = { fontSize = 10, opacity = 0.8f } });
-            legend.Add(key);
+            var legend = Box("legend", "bm-legend");
+            void Head(string text)
+            {
+                var label = new Label(text);
+                label.AddToClassList("bm-bold");
+                label.style.marginTop = 4;
+                legend.Add(label);
+            }
+            void Key(Color colour, string words)
+            {
+                var row = Row();
+                row.Add(new VisualElement { style = { width = 10, height = 10, marginRight = 5, flexShrink = 0, backgroundColor = colour } });
+                var label = new Label(words);
+                label.AddToClassList("bm-small");
+                label.AddToClassList("bm-wrap");
+                label.style.flexShrink = 1;
+                row.Add(label);
+                legend.Add(row);
+            }
+            void Line(string words)
+            {
+                var label = new Label(words);
+                label.AddToClassList("bm-small");
+                label.AddToClassList("bm-wrap");
+                legend.Add(label);
+            }
+            var theme = BrainGraphTheme.Current;
+            Head("States");
+            Key(theme.LeafLine, "NOW: what the NPC does (blue frames around it)");
+            Key(theme.AsideLine, "Put aside by an interrupt: waits for “Back”");
+            Key(BrainGraphView.BreakpointColour, "Breakpoint");
+            Head("Arrows: what they answered last");
+            Color Of(Color c) => c * theme.VerdictShade + new Color(0, 0, 0, 1 - theme.VerdictShade);
+            Key(Of(BrainMonitorLook.Taken), "taken");
+            Key(Of(BrainMonitorLook.Waiting), "waiting for an event");
+            Key(Of(BrainMonitorLook.False), "condition false");
+            Key(Of(BrainMonitorLook.Blocked), "blocked: cooldown, used up, protected");
+            Key(Of(BrainMonitorLook.Ready), "ready, or holding the state");
+            Key(theme.Unjudged, "not checked; faint: its state is not active");
+            Head("Mouse");
+            Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Hover an arrow to read it.");
+            Head("Keys");
+            Line("Space pause · S step · F current · A whole brain · Esc close");
+            return legend;
+        }
+
+        private void PickState(int state)
+        {
+            _marked = -1;
+            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Why;
+            _model.SelectState(state);
+        }
+
+        private void PickArrow(int transition)
+        {
+            _marked = -1;
+            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Why;
+            _model.SelectTransition(transition);
         }
 
         /// <summary>What the right button offers on a state of the graph (the same things the buttons do).</summary>
         internal void StateMenu(int state, DropdownMenu menu)
         {
             if (_model.Selected == null) return;
-            _model.SelectState(state);
+            PickState(state);
             var has = _model.HasBreakpoint(state);
+            menu.AppendAction("Why is it (not) there?", _ => Tab = BrainMonitorTab.Why);
+            menu.AppendSeparator();
+            menu.AppendAction("Go to state now", _ => _model.EnterState(state));
             menu.AppendAction(has ? "Remove breakpoint" : "Set breakpoint", _ => _model.ToggleBreakpoint(false));
             if (!has) menu.AppendAction("Set breakpoint for this NPC only", _ => _model.ToggleBreakpoint(true));
-            menu.AppendAction("Enter state", _ => _model.EnterState(state));
-            menu.AppendSeparator();
-            menu.AppendAction("Show details", _ => ShowsGraph = false);
         }
 
         private void ForgetGraph()
@@ -679,7 +929,8 @@ namespace Loreman.Dialogues.Editor
         private void ShowGraph(NpcSnapshot snap)
         {
             var instance = _model.Selected;
-            if (!ReferenceEquals(instance, _graphOf) || _graph == null || !ReferenceEquals(_graph.Program, snap.Program))
+            var another = !ReferenceEquals(instance, _graphOf);
+            if (another || _graph == null || !ReferenceEquals(_graph.Program, snap.Program))
             {
                 var places = PlacesOf?.Invoke(instance);
                 if (_graph == null || !ReferenceEquals(_graph.Program, snap.Program) || !ReferenceEquals(_graph.Places, places))
@@ -688,30 +939,204 @@ namespace Loreman.Dialogues.Editor
                 _graphOf = instance;
             }
             _graphElement.Show(_graph);
+            Display(_layoutNote, _layout != BrainMonitorLayout.Tabs);
             var stops = _model.Current != null && _model.Current.Breakpoints.Count > 0;
             var now = _graphElement.Clock();
             if (now - _graphLooked > GraphAwaySeconds) _graph.CatchUp();
             _graphLooked = now;
-            _graph.Apply(snap, i => NpcInspector.LastVerdict(instance, i), stops ? (Func<int, bool>)_model.HasBreakpoint : null, _model.SelectedState, now);
+            var arrow = _model.SelectedTransition >= 0 ? _model.SelectedTransition : _marked;
+            _graph.Apply(snap, i => NpcInspector.LastVerdict(instance, i), stops ? (Func<int, bool>)_model.HasBreakpoint : null, _model.SelectedState, now, arrow);
             _graphElement.Refresh();
+            if (another) _graphElement.RevealActive();
+            if (arrow != _revealed)
+            {
+                _revealed = arrow;
+                if (arrow >= 0) _graphElement.Reveal(_graph.EdgeOf(arrow));
+            }
             _layoutNote.text = _graph.PlacedLevels == 0 ? "Arranged automatically (no layout from Loreman)" : _graph.ArrangedLevels == 0 ? "Layout from Loreman" : "Layout from Loreman, some levels arranged";
-            ShowState(snap);
+            ShowRecent(snap);
+            ShowPeek(snap);
         }
 
-        private void ShowState(NpcSnapshot snap)
+        private void ShowRecent(NpcSnapshot snap)
         {
-            var picked = _model.SelectedState;
-            var node = _graph.Node(picked);
-            Display(_statePanel, node != null);
-            if (node == null) return;
-            var state = snap.Program.State(picked);
-            var parts = new List<string> { state.Path, node.Subtitle };
-            if (node.Mark == BrainGraphMark.Suspended) parts.Add("put aside by an interrupt: its transitions are not checked");
-            else if (node.Live.Length > 0) parts.Add(node.Live);
-            else parts.Add(node.Mark == BrainGraphMark.None ? "not active" : "active");
-            _stateTitle.text = string.Join("  ·  ", parts);
-            _graphBreakpoint.text = _model.HasBreakpoint(picked) ? "Remove breakpoint" : "Set breakpoint";
-            Fill(_stateRows, _model.RowsOfState(picked), MakeTransitionRow, BindTransitionRow);
+            var moments = new List<NpcHistoryInfo>(RecentMoments);
+            for (var i = snap.History.Count - 1; i >= 0 && moments.Count < RecentMoments; i--) moments.Add(snap.History[i]);
+            Display(_recentNone, moments.Count == 0);
+            Fill(_recentRows, moments, MakeMomentChip, (chip, h) =>
+            {
+                var button = (Button)chip;
+                button.userData = h;
+                var why = BrainWords.Why(h);
+                button.text = BrainWords.Moment(h) + (why.Length > 0 ? " · " + why : string.Empty) + "  (" + BrainWords.Ago(snap.WorldTime, h.At) + ")";
+                button.tooltip = h.Trigger.Length > 0 ? BrainWords.Moment(h) + "\n" + h.Trigger : BrainWords.Moment(h);
+                button.EnableInClassList("bm-on", h.Transition >= 0 && h.Transition == _model.SelectedTransition);
+            });
+        }
+
+        private VisualElement MakeMomentChip()
+        {
+            var button = new Button();
+            button.clicked += () =>
+            {
+                if (!(button.userData is NpcHistoryInfo h)) return;
+                if (h.Transition >= 0) PickArrow(h.Transition);
+                else if (h.To > 0) PickState(h.To);
+            };
+            return button;
+        }
+
+        // in a small window the answer for what was clicked is one line over the graph
+        private void ShowPeek(NpcSnapshot snap)
+        {
+            var picked = _layout == BrainMonitorLayout.Tabs && (_model.SelectedState > 0 || _model.SelectedTransition >= 0);
+            Display(_peek, picked);
+            if (!picked) return;
+            var report = ReportOfPicked(snap);
+            _peekText.text = report.Title + "  " + (report.Rows.Count > 0 && _model.SelectedTransition >= 0 ? report.Rows[0].Sentence : report.Summary);
+        }
+
+        // ── the panel ──
+
+        private VisualElement BuildPanel()
+        {
+            _panel = Box("panel", "bm-panel");
+            var bar = new Toolbar { name = "tabs", style = { flexShrink = 0 } };
+            _graphTab = new ToolbarToggle { name = "view-graph", text = "Graph", tooltip = "The brain as a graph." };
+            _graphTab.RegisterValueChangedCallback(_ => ShowsGraph = true);
+            bar.Add(_graphTab);
+            var names = new[] { "why", "memory", "events", "history" };
+            var tips = new[]
+            {
+                "Why does it do this, and not something else?",
+                "The parameters and variables of this NPC. Values can be changed.",
+                "Events that wait to be heard, and what became of the last ones.",
+                "What the brain did, the newest first.",
+            };
+            _tabs = new ToolbarToggle[names.Length];
+            for (var i = 0; i < names.Length; i++)
+            {
+                var which = (BrainMonitorTab)i;
+                _tabs[i] = new ToolbarToggle { name = "tab-" + names[i], text = which.ToString(), tooltip = tips[i] };
+                _tabs[i].RegisterValueChangedCallback(_ => Tab = which);
+                bar.Add(_tabs[i]);
+            }
+            bar.Add(new VisualElement { style = { flexGrow = 1 } });
+            _hideGraph = new ToolbarButton(() => ShowsGraph = !graphView) { name = "view-details" };
+            bar.Add(_hideGraph);
+            _panel.Add(bar);
+
+            _detailsScroll = new ScrollView { name = "details-scroll", style = { flexGrow = 1, flexShrink = 1 } };
+            _detailsScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _pages = new[] { BuildWhy(), BuildMemory(), BuildEvents(), BuildHistory() };
+            foreach (var page in _pages) _detailsScroll.Add(page);
+            _panel.Add(_detailsScroll);
+            return _panel;
+        }
+
+        private VisualElement BuildWhy()
+        {
+            var page = Box("why");
+            _whyPicker = new DropdownField("Ask about") { name = "why-target", tooltip = "Pick any state to see why the NPC is not in it. Clicking a state in the graph does the same.", formatListItemCallback = BrainWords.Path, formatSelectedValueCallback = BrainWords.Path };
+            _whyPicker.labelElement.style.minWidth = 60;
+            _whyPicker.RegisterValueChangedCallback(e =>
+            {
+                _marked = -1;
+                var state = e.newValue == NextChoice ? -1 : _model.Snapshot?.Program.FindState(e.newValue) ?? -1;
+                _model.SelectState(state);
+                if (state > 0) _graphElement.RevealState(_graph?.Node(state));
+            });
+            page.Add(_whyPicker);
+
+            _whyNext = Box("why-next");
+            var title = Text(null, "bm-why-title");
+            title.text = "What can happen next";
+            _whyNext.Add(title);
+            _whySummary = Text("why-summary", "bm-summary", "bm-dim", "bm-small");
+            _whyNext.Add(_whySummary);
+            _transitionRows = Box("transition-rows");
+            _whyNext.Add(_transitionRows);
+            _pathRows = Box("path-rows");
+            _pathFold = Section("path", _pathRows);
+            _interruptRows = Box("interrupt-rows");
+            _interruptFold = Section("interrupts", _interruptRows);
+            _whyNext.Add(_pathFold);
+            _whyNext.Add(_interruptFold);
+            page.Add(_whyNext);
+
+            _statePanel = Box("state-panel");
+            _stateTitle = Text("state-title", "bm-why-title");
+            _stateInfo = Text("state-info", "bm-summary", "bm-dim", "bm-small");
+            _stateInfo.style.marginBottom = 0;
+            _statePanel.Add(_stateTitle);
+            _statePanel.Add(_stateInfo);
+            _stateSummary = Text("state-summary", "bm-summary");
+            _statePanel.Add(_stateSummary);
+            var buttons = Row("bm-actions");
+            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Go there now", tooltip = "Leaves what the NPC is doing and enters this state." };
+            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Set breakpoint", tooltip = "Pause the NPCs the moment this state is entered." };
+            var close = new Button(() =>
+            {
+                _marked = -1;
+                _model.SelectState(-1);
+            }) { name = "graph-close", text = "Back to “next”", tooltip = "Esc. Back to what can happen next." };
+            buttons.Add(_graphEnter);
+            buttons.Add(_graphBreakpoint);
+            buttons.Add(close);
+            _statePanel.Add(buttons);
+            _stateRows = Box("state-rows");
+            _statePanel.Add(_stateRows);
+            page.Add(_statePanel);
+            return page;
+        }
+
+        private Foldout Section(string key, VisualElement body)
+        {
+            var fold = new Foldout { name = "section-" + key, value = opened.Contains(key), style = { marginTop = 6 } };
+            fold.RegisterValueChangedCallback(e =>
+            {
+                if (e.target != fold) return; // a foldout inside this one
+                if (!e.newValue) opened.Remove(key);
+                else if (!opened.Contains(key)) opened.Add(key);
+            });
+            fold.Add(body);
+            return fold;
+        }
+
+        private VisualElement BuildMemory()
+        {
+            var page = Box("memory");
+            _memoryNote = Text("memory-note", "bm-summary", "bm-dim", "bm-small");
+            page.Add(_memoryNote);
+            _memoryRows = Box("memory-rows");
+            page.Add(_memoryRows);
+            return page;
+        }
+
+        private VisualElement BuildEvents()
+        {
+            var page = Box("events");
+            _eventTitle = Text("events-title", "bm-section-title");
+            page.Add(_eventTitle);
+            _eventRows = Box("event-rows");
+            page.Add(_eventRows);
+            page.Add(new Button(() => OpenTray("send", true)) { name = "events-send", text = "Send an event…", style = { alignSelf = Align.FlexStart, marginLeft = 6, marginTop = 4 } });
+            var log = Text(null, "bm-section-title");
+            log.text = "What became of events";
+            page.Add(log);
+            _eventLogRows = Box("event-log-rows");
+            page.Add(_eventLogRows);
+            return page;
+        }
+
+        private VisualElement BuildHistory()
+        {
+            var page = Box("history");
+            _historyNote = Text("history-note", "bm-summary", "bm-dim", "bm-small");
+            page.Add(_historyNote);
+            _historyRows = Box("history-rows");
+            page.Add(_historyRows);
+            return page;
         }
 
         // ── drawing ──
@@ -721,11 +1146,12 @@ namespace Loreman.Dialogues.Editor
             if (!_built) return;
             var playing = Playing();
             var status = _model.Status(playing);
-            ShowWorlds(playing);
-            ShowMessage(status);
+            if (status == BrainMonitorStatus.Ready) _model.SelectOnlyNpc();
+            ShowToolbar(playing);
 
             Display(_sceneView, !playing);
             if (!playing) ShowScene();
+            ShowMessage(status);
 
             var ready = status == BrainMonitorStatus.Ready;
             Display(_content, ready);
@@ -736,49 +1162,45 @@ namespace Loreman.Dialogues.Editor
                 ShowDetails();
             }
             _status.text = _model.Message;
-            _status.style.color = _model.MessageIsError ? new Color(1f, 0.55f, 0.5f) : new StyleColor(StyleKeyword.Null);
-            Display(_status, _model.Message.Length > 0 && playing);
+            _report.EnableInClassList("bm-error", _model.MessageIsError);
+            Display(_report, _model.Message.Length > 0 && playing);
         }
 
-        private void ShowWorlds(bool playing)
+        private void ShowToolbar(bool playing)
         {
             _worlds = playing ? NpcWorldRegistry.All() : new List<NpcWorld>();
             var labels = _worlds.Select(w => BrainMonitorModel.Label(w, NpcWorlds.Default).Replace('/', '∕')).ToList();
             var current = _worlds.IndexOf(_model.Current);
             Display(_worldPicker, _worlds.Count > 1);
             Display(_worldLabel, _worlds.Count <= 1);
-            _worldLabel.text = current >= 0 ? labels[current] : string.Empty;
+            _worldLabel.text = current >= 0 ? labels[current] : playing ? "No NPC world" : "Edit mode";
             if (!Same(_worldPicker.choices, labels)) _worldPicker.choices = labels;
             _worldPicker.SetValueWithoutNotify(current >= 0 ? labels[current] : string.Empty);
             var has = playing && _model.Current != null;
             _pause.SetEnabled(has);
             _step.SetEnabled(has);
             _recordAll.SetEnabled(has);
-            _pause.text = has && _model.IsPaused ? "Resume" : "Pause";
+            _follow.SetEnabled(playing);
+            var paused = has && _model.IsPaused;
+            if (_pause.text != (paused ? "Resume" : "Pause"))
+            {
+                _pause.text = paused ? "Resume" : "Pause";
+                Icon(_pause, paused ? "PlayButton" : "PauseButton");
+            }
+            Display(_pausedChip, paused);
+            Display(_stops, has && _model.Breakpoints > 0);
+            _stops.text = "● " + _model.Breakpoints + (_model.Breakpoints == 1 ? " breakpoint" : " breakpoints");
             _recordAll.SetValueWithoutNotify(has && _model.RecordAll);
-            _selectInScene.SetEnabled(has && _model.Selected?.UserData is NpcBrain);
         }
 
         private void ShowMessage(BrainMonitorStatus status)
         {
-            var text = string.Empty;
-            var type = HelpBoxMessageType.Info;
-            switch (status)
+            if (status == BrainMonitorStatus.Ready)
             {
-                case BrainMonitorStatus.NotPlaying:
-                    text = "Before Play Mode: the NPC Brains of the open scene(s) that have something wrong. Enter Play Mode to see the state machine of an NPC run.";
-                    break;
-                case BrainMonitorStatus.NoWorld:
-                    text = "No world of NPCs exists yet: nothing has spawned an NPC (an NPC Brain loads the NPCs and makes the world when its object starts).";
-                    break;
-                case BrainMonitorStatus.NoNpcs:
-                    text = "This world has no NPCs yet. Are the NPCs still loading, or is there no NPC Brain with an NPC picked in the scene (see the list before Play Mode)?";
-                    type = HelpBoxMessageType.Warning;
-                    break;
+                _message.Set(null);
+                return;
             }
-            _message.text = text;
-            _message.messageType = type;
-            Display(_message, text.Length > 0);
+            _message.Set(status == BrainMonitorStatus.NotPlaying ? BrainMonitorEmpty.NotPlaying(_scene.BrainCount, _scene.ProblemCount) : BrainMonitorEmpty.For(status, false));
         }
 
         private void ShowScene()
@@ -796,13 +1218,15 @@ namespace Loreman.Dialogues.Editor
 
         private VisualElement MakeSceneRow()
         {
-            var row = new VisualElement { style = { flexDirection = FlexDirection.Column, marginBottom = 3, paddingLeft = 4, paddingTop = 2, paddingBottom = 2, borderBottomWidth = 1, borderBottomColor = new Color(0.5f, 0.5f, 0.5f, 0.25f) } };
-            var top = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            top.Add(Badge("severity", 64));
+            var row = Box(null, "bm-card");
+            var top = Row();
+            top.Add(Text("severity", "bm-badge"));
+            top[0].style.width = 62;
             top.Add(new Label { name = "path", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, unityFontStyleAndWeight = FontStyle.Bold } });
-            top.Add(new Label { name = "kind", style = { opacity = 0.7f, marginRight = 4 } });
+            top.Add(Text("kind", "bm-dim", "bm-small"));
             row.Add(top);
-            row.Add(new Label { name = "problems", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, opacity = 0.85f, marginLeft = 70, fontSize = 11 } });
+            row.Add(new Label { name = "problems", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, marginLeft = 68, fontSize = 11 } });
+            row.tooltip = "Click to select the object.";
             row.RegisterCallback<ClickEvent>(_ =>
             {
                 if (row.userData is BrainMonitorSceneRow item) SelectObject(item.Component);
@@ -816,12 +1240,19 @@ namespace Loreman.Dialogues.Editor
             row.style.backgroundColor = new StyleColor(StyleKeyword.Null);
             var badge = row.Q<Label>("severity");
             badge.text = item.Problems.Count == 0 ? "ok" : item.Worst.ToString().ToLowerInvariant();
-            badge.style.backgroundColor = item.Problems.Count == 0 ? (Color)new Color32(0x6f, 0xd1, 0x7a, 0xff) : BrainMonitorLook.Colour(item.Worst);
+            var tone = item.Problems.Count == 0 ? BrainTone.Taken : item.Worst == NpcProblemSeverity.Error ? BrainTone.Blocked : item.Worst == NpcProblemSeverity.Warning ? BrainTone.False : BrainTone.Ready;
+            SetTone(badge, tone);
             row.Q<Label>("path").text = item.Path;
             row.Q<Label>("kind").text = item.IsBrain ? "NPC Brain" : "NPC Marker";
             var problems = row.Q<Label>("problems");
             problems.text = string.Join("\n", item.Problems.Select(p => p.Message));
             Display(problems, item.Problems.Count > 0);
+        }
+
+        private static void SetTone(VisualElement element, BrainTone tone)
+        {
+            foreach (var each in (BrainTone[])Enum.GetValues(typeof(BrainTone)))
+                element.EnableInClassList("bm-tone-" + each.ToString().ToLowerInvariant(), each == tone);
         }
 
         internal void SelectObject(Component component)
@@ -843,6 +1274,9 @@ namespace Loreman.Dialogues.Editor
             if (!Same(_profileField.choices, profiles)) _profileField.choices = profiles;
             _profileField.SetValueWithoutNotify(_model.ProfileFilter.Length == 0 ? AnyProfile : _model.ProfileFilter);
             _classField.SetValueWithoutNotify(_model.TickClassFilter.HasValue ? _model.TickClassFilter.Value.ToString() : AnyClass);
+            Display(_filters, filtersOpen);
+            _filterButton.text = _model.ActiveFilters > 0 ? "Filters (" + _model.ActiveFilters + ")" : "Filters";
+            _filterButton.EnableInClassList("bm-on", filtersOpen || _model.ActiveFilters > 0);
         }
 
         private void ShowList()
@@ -851,6 +1285,7 @@ namespace Loreman.Dialogues.Editor
             _rows.AddRange(_model.Rows());
             var total = _model.Current == null ? 0 : _model.Current.Instances.Count(i => !i.IsRemoved);
             _listSummary.text = _model.IsFiltering ? _rows.Count + " of " + total + " NPC(s)" : total + " NPC(s)";
+            Display(_listEmpty, _rows.Count == 0 && _model.IsFiltering);
             _list.RefreshItems();
             var at = _model.Selected == null ? -1 : _rows.FindIndex(r => ReferenceEquals(r.Instance, _model.Selected));
             if (at >= 0) _list.SetSelectionWithoutNotify(new[] { at });
@@ -860,73 +1295,257 @@ namespace Loreman.Dialogues.Editor
         private void ShowDetails()
         {
             var snap = _model.Snapshot;
-            Display(_nothingSelected, snap == null);
+            if (snap == null) _nothing.Set(BrainMonitorEmpty.For(BrainMonitorStatus.Ready, _model.SelectionLost));
+            else _nothing.Set(null);
             Display(_details, snap != null);
             if (snap == null)
             {
-                _nothingSelected.text = _model.SelectionLost ? "The NPC was taken out of the world (its object was disabled or destroyed). Select another." : "Select an NPC in the list, or select an object that has an NPC Brain.";
+                _shown = null;
                 return;
             }
-
-            var instance = _model.Selected;
-            _title.text = BrainMonitorModel.DefaultName(instance) + (snap.Started ? string.Empty : "  (not started yet)");
-            _subtitle.text = SubtitleOf(snap);
-            _hint.text = !snap.Started ? "The brain has not started: it enters its start on its first tick."
-                : snap.Observed ? string.Empty
-                : "Not recording yet. This NPC records from now on: its answers appear after its next tick" + (snap.TickClass == NpcTickClass.Asleep ? " (it sleeps: send it an event, or change its class)." : ".");
-            Display(_hint, _hint.text.Length > 0);
-
-            ShowDo(snap);
-            _doFold.SetValueWithoutNotify(DoOpen);
-            _graphTab.SetValueWithoutNotify(graphView);
-            _detailsTab.SetValueWithoutNotify(!graphView);
-            Display(_graphArea, graphView);
-            Display(_detailsScroll, !graphView);
-            Display(_frameAll, graphView);
-            Display(_followActive, graphView);
-            Display(_layoutNote, graphView);
-            // only what is seen is filled
-            if (graphView)
+            if (!ReferenceEquals(_shown, _model.Selected))
             {
-                ShowGraph(snap);
+                _shown = _model.Selected;
+                _marked = -1;
+                _revealed = -1;
+                _detailsScroll.scrollOffset = Vector2.zero;
+            }
+
+            ShowHead(snap);
+            ShowActions(snap);
+            ShowLayout(snap);
+            // only what is seen is filled
+            if (graphView) ShowGraph(snap);
+            else _graphLooked = double.NegativeInfinity;
+            if (_layout == BrainMonitorLayout.Tabs && graphView) return;
+            switch (tab)
+            {
+                case BrainMonitorTab.Why: ShowWhy(snap); break;
+                case BrainMonitorTab.Memory: ShowMemory(snap); break;
+                case BrainMonitorTab.Events: ShowEvents(snap); break;
+                case BrainMonitorTab.History: ShowHistory(snap); break;
+            }
+        }
+
+        private void ShowHead(NpcSnapshot snap)
+        {
+            var instance = _model.Selected;
+            _title.text = BrainMonitorModel.DefaultName(instance);
+            _classChip.text = snap.TickClass.ToString();
+            _classChip.tooltip = "Tick class: how often it thinks.\n" + TickOf(snap);
+            var parts = new List<string> { "brain " + snap.ProgramName, "id " + snap.InstanceId };
+            _subtitle.text = string.Join("  ·  ", parts);
+            _subtitle.tooltip = _subtitle.text + "\n" + TickOf(snap);
+            _selectInScene.SetEnabled(instance.UserData is NpcBrain);
+            _selectInScene.tooltip = instance.UserData is NpcBrain ? "Selects and pings the object of the NPC (its NPC Brain)." : "This NPC has no object in the scene (it lives only in the world).";
+
+            var now = BrainNow.Of(snap);
+            _nowBadge.text = now.Badge.ToUpperInvariant();
+            SetTone(_nowBadge, now.Tone == BrainNowTone.Running ? BrainTone.Ready : now.Tone == BrainNowTone.Waiting ? BrainTone.Waiting : now.Tone == BrainNowTone.Trouble ? BrainTone.Blocked : BrainTone.False);
+            _nowTitle.text = now.Title;
+            _nowDoing.text = now.Doing;
+            _nowNotes.text = string.Join("\n", now.Notes);
+            _nowNotes.tooltip = _nowNotes.text;
+            Display(_nowNotes, now.Notes.Count > 0);
+            foreach (var each in (BrainNowTone[])Enum.GetValues(typeof(BrainNowTone)))
+                _now.EnableInClassList("bm-now-" + each.ToString().ToLowerInvariant(), each == now.Tone);
+        }
+
+        private static string TickOf(NpcSnapshot snap)
+        {
+            var next = snap.Scheduled ? "next tick in " + BrainMonitorLook.Seconds(Math.Max(0, snap.NextTickAt - snap.WorldTime))
+                : snap.TickClass == NpcTickClass.Asleep ? "asleep: waits for an event" : "no tick planned";
+            return next + (snap.TickCount == 0 ? ", never ticked" : ", last tick " + BrainMonitorLook.Seconds(snap.WorldTime - snap.LastTickAt) + " ago (" + snap.TickCount + " ticks)");
+        }
+
+        private void ShowActions(NpcSnapshot snap)
+        {
+            var program = snap.Program;
+            if (!ReferenceEquals(program, _choicesFor))
+            {
+                _choicesFor = program;
+                _eventPicker.choices = program.EventTypes.Select(e => e.Name).ToList();
+                _eventPicker.SetValueWithoutNotify(_eventPicker.choices.FirstOrDefault() ?? string.Empty);
+                ShowEventFields();
+                var states = new List<string>();
+                for (var i = 1; i < program.StateCount; i++) states.Add(program.State(i).Path);
+                _statePicker.choices = states;
+                _statePicker.SetValueWithoutNotify(states.FirstOrDefault() ?? string.Empty);
+                _breakpointPicker.choices = states;
+                _breakpointPicker.SetValueWithoutNotify(states.FirstOrDefault() ?? string.Empty);
+                _whyPicker.choices = new List<string> { NextChoice }.Concat(states).ToList();
+                _pickedShown = -1;
+            }
+            var events = program.EventTypes.Count > 0;
+            _openSend.SetEnabled(events);
+            _openSend.tooltip = events ? "Make this NPC hear one of the events its brain listens to." : "This brain listens to no events.";
+            _openMemory.SetEnabled(snap.Variables.Count > 0);
+
+            var picked = _model.SelectedState;
+            var has = picked > 0 && picked < program.StateCount;
+            // a state that was clicked is also the one the other boxes offer
+            if (picked != _pickedShown && has)
+            {
+                _statePicker.SetValueWithoutNotify(program.State(picked).Path);
+                _breakpointPicker.SetValueWithoutNotify(program.State(picked).Path);
+            }
+            _pickedShown = picked;
+            var target = has ? picked : program.FindState(_breakpointPicker.value);
+            _breakpointToggle.text = target > 0 && _model.HasBreakpoint(target) ? "Remove breakpoint" : "Set breakpoint";
+            _breakpointToggle.SetEnabled(target > 0);
+            _breakpointClear.text = "Clear all (" + _model.Breakpoints + ")";
+            _breakpointClear.SetEnabled(_model.Breakpoints > 0);
+
+            Display(_sendTray, tray == "send" && events);
+            Display(_enterTray, tray == "enter");
+            Display(_breakpointTray, tray == "breakpoint");
+            _openSend.EnableInClassList("bm-on", tray == "send");
+            _openEnter.EnableInClassList("bm-on", tray == "enter");
+            _openBreakpoint.EnableInClassList("bm-on", tray == "breakpoint");
+        }
+
+        private void ShowLayout(NpcSnapshot snap)
+        {
+            var tabs = _layout == BrainMonitorLayout.Tabs;
+            var panelOnly = !graphView;
+            var contents = !tabs || panelOnly;
+            _body.style.flexDirection = _layout == BrainMonitorLayout.Beside ? FlexDirection.Row : tabs ? FlexDirection.ColumnReverse : FlexDirection.Column;
+            Display(_graphArea, graphView);
+            Display(_detailsScroll, contents);
+            _panel.style.flexGrow = panelOnly ? 1 : 0;
+            var beside = _layout == BrainMonitorLayout.Beside && !panelOnly;
+            var below = _layout == BrainMonitorLayout.Below && !panelOnly;
+            var width = _details.layout.width;
+            _panel.style.width = beside ? BrainMonitorRules.PanelWidth(width) : new StyleLength(StyleKeyword.Auto);
+            _panel.style.flexShrink = beside ? 0 : 1;
+            _panel.style.height = below ? Length.Percent(45) : new StyleLength(StyleKeyword.Auto);
+            _panel.style.borderLeftWidth = beside ? 1 : 0;
+            _panel.style.borderTopWidth = below ? 1 : 0;
+
+            Display(_graphTab, tabs);
+            _graphTab.SetValueWithoutNotify(graphView);
+            for (var i = 0; i < _tabs.Length; i++)
+            {
+                _tabs[i].SetValueWithoutNotify(contents && (int)tab == i);
+                Display(_pages[i], (int)tab == i);
+            }
+            _tabs[(int)BrainMonitorTab.Memory].text = "Memory " + snap.Variables.Count;
+            _tabs[(int)BrainMonitorTab.Events].text = snap.Events.Count > 0 ? "Events " + snap.Events.Count : "Events";
+            Display(_hideGraph, !tabs);
+            _hideGraph.text = graphView ? "Hide graph" : "Show graph";
+        }
+
+        // ── why ──
+
+        private BrainWhyReport ReportOfPicked(NpcSnapshot snap)
+        {
+            var instance = _model.Selected;
+            Func<int, NpcTransitionInfo> info = i => NpcInspector.Transition(instance, i);
+            return _model.SelectedTransition >= 0 ? BrainWhy.ForArrow(snap, _model.SelectedTransition, info) : BrainWhy.Target(snap, _model.SelectedState, info);
+        }
+
+        private void ShowWhy(NpcSnapshot snap)
+        {
+            var state = _model.SelectedState;
+            var picked = (state > 0 && state < snap.Program.StateCount) || _model.SelectedTransition >= 0;
+            _whyPicker.SetValueWithoutNotify(state > 0 && state < snap.Program.StateCount ? snap.Program.State(state).Path : NextChoice);
+            Display(_whyNext, !picked);
+            Display(_statePanel, picked);
+            if (picked)
+            {
+                var report = ReportOfPicked(snap);
+                _stateTitle.text = report.Title;
+                var node = _graph?.Node(state);
+                var info = string.Empty;
+                if (state > 0 && state < snap.Program.StateCount)
+                {
+                    var path = BrainWords.Path(snap.Program.State(state).Path);
+                    var does = snap.Program.State(state).Action?.Name ?? snap.Program.State(state).Kind.ToString().ToLowerInvariant();
+                    var frame = snap.FindFrame(state);
+                    var live = frame != null ? "active for " + BrainMonitorLook.Seconds(frame.TimeInState) : node != null && node.Mark == BrainGraphMark.Suspended ? "put aside" : "not active";
+                    info = path + "  ·  " + does + "  ·  " + live;
+                }
+                _stateInfo.text = info;
+                Display(_stateInfo, info.Length > 0);
+                _stateSummary.text = report.Summary;
+                var isState = state > 0;
+                Display(_graphEnter, isState);
+                Display(_graphBreakpoint, isState);
+                _graphBreakpoint.text = isState && _model.HasBreakpoint(state) ? "Remove breakpoint" : "Set breakpoint";
+                Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
                 return;
             }
-            _graphLooked = double.NegativeInfinity;
-            ShowPath(snap);
-            ShowTransitions();
-            ShowInterrupts(snap);
-            ShowEvents(snap);
-            ShowMemory(snap);
-            ShowHistory(snap);
+
+            var next = BrainWhy.Next(snap);
+            _whySummary.text = next.Summary;
+            Fill(_transitionRows, next.Rows, MakeWhyRow, BindWhyRow);
+            _pathFold.text = "States it is in (" + snap.Frames.Count + (snap.Leaves.Count > 1 ? ", " + snap.Leaves.Count + " branches" : string.Empty) + ")";
+            Fill(_pathRows, snap.Frames, MakePathRow, BindPathRow);
+            _interruptFold.text = "Interrupted, waiting to return (" + snap.InterruptDepth + " of " + NpcLimits.InterruptStack + ")";
+            Display(_interruptFold, snap.InterruptDepth > 0);
+            Fill(_interruptRows, snap.Interrupts, MakeInterruptRow, BindInterruptRow);
         }
 
-        private static string SubtitleOf(NpcSnapshot snap)
+        private VisualElement MakeWhyRow()
         {
-            var parts = new List<string> { "brain " + snap.ProgramName, "id " + snap.InstanceId, "class " + snap.TickClass };
-            if (snap.InstancePaused) parts.Add("held by a tool");
-            if (snap.Scheduled) parts.Add("next tick in " + BrainMonitorLook.Seconds(Math.Max(0, snap.NextTickAt - snap.WorldTime)));
-            else parts.Add(snap.TickClass == NpcTickClass.Asleep ? "asleep: waits for an event" : "not scheduled");
-            parts.Add(snap.TickCount == 0 ? "never ticked" : "last tick " + BrainMonitorLook.Seconds(snap.WorldTime - snap.LastTickAt) + " ago (" + snap.TickCount + " ticks)");
-            if (snap.OverBudget) parts.Add("the last tick spent its 8 transitions");
-            if (snap.RestoreSummary.Length > 0) parts.Add("restored: " + snap.RestoreSummary.Replace('\n', ' '));
-            return string.Join("  ·  ", parts);
+            var row = new VisualElement();
+            var header = Text("header", "bm-card-header");
+            row.Add(header);
+            var top = Row();
+            top.name = "top";
+            top.style.flexWrap = Wrap.Wrap;
+            top.Add(Text("verdict", "bm-badge"));
+            top.Add(Text("target", "bm-bold", "bm-wrap"));
+            top.Add(Text("when", "bm-dim", "bm-small", "bm-wrap"));
+            row.Add(top);
+            row.Add(Text("reason", "bm-wrap"));
+            row.Add(Text("detail", "bm-wrap", "bm-dim", "bm-small"));
+            row.RegisterCallback<ClickEvent>(_ =>
+            {
+                if (!(row.userData is BrainWhyRow item) || item.IsHeader) return;
+                _marked = _marked == item.Transition ? -1 : item.Transition;
+                Refresh();
+            });
+            return row;
         }
 
-        private void ShowPath(NpcSnapshot snap)
+        private void BindWhyRow(VisualElement row, BrainWhyRow item)
         {
-            _pathFold.text = "Active path" + (snap.Leaves.Count > 1 ? " (" + snap.Leaves.Count + " branches)" : string.Empty);
-            Fill(_pathRows, snap.Frames, MakePathRow, (row, frame) => BindPathRow(row, frame));
+            row.userData = item;
+            var header = row.Q<Label>("header");
+            Display(header, item.IsHeader);
+            Display(row.Q("top"), !item.IsHeader);
+            Display(row.Q<Label>("reason"), !item.IsHeader);
+            Display(row.Q<Label>("detail"), !item.IsHeader && item.Detail.Length > 0);
+            row.EnableInClassList("bm-card", !item.IsHeader);
+            row.EnableInClassList("bm-picked", !item.IsHeader && item.Transition == _marked);
+            row.tooltip = item.IsHeader ? string.Empty : "Click to light up this arrow in the graph.";
+            if (item.IsHeader)
+            {
+                header.text = item.Title;
+                return;
+            }
+            var badge = row.Q<Label>("verdict");
+            badge.text = item.Word;
+            SetTone(badge, item.Tone);
+            row.Q<Label>("target").text = item.Title;
+            var when = row.Q<Label>("when");
+            when.text = item.When;
+            when.style.marginLeft = 4;
+            row.Q<Label>("reason").text = item.Sentence;
+            row.Q<Label>("detail").text = item.Detail;
         }
 
         private VisualElement MakePathRow()
         {
-            var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, paddingTop = 1, paddingBottom = 1, flexWrap = Wrap.Wrap } };
-            row.Add(new Label { name = "name", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold } });
-            row.Add(Badge("status", 66));
-            row.Add(new Label { name = "info", enableRichText = false, style = { opacity = 0.8f, marginLeft = 6 } });
+            var row = Row("bm-line", "bm-link");
+            row.style.flexWrap = Wrap.Wrap;
+            row.Add(new Label { name = "name", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold, marginRight = 6 } });
+            row.Add(Text("status", "bm-badge"));
+            row.Add(Text("info", "bm-dim", "bm-small"));
             row.RegisterCallback<ClickEvent>(_ =>
             {
-                if (row.userData is NpcFrameInfo frame) _model.SelectState(frame.State);
+                if (row.userData is NpcFrameInfo frame) PickState(frame.State);
             });
             return row;
         }
@@ -934,99 +1553,32 @@ namespace Loreman.Dialogues.Editor
         private void BindPathRow(VisualElement row, NpcFrameInfo frame)
         {
             row.userData = frame;
-            row.style.paddingLeft = 4 + Math.Max(0, frame.Depth) * 14;
-            var picked = frame.State == _model.SelectedState;
-            row.style.backgroundColor = picked ? new Color(0.3f, 0.5f, 0.9f, 0.28f) : new Color(0, 0, 0, 0);
+            row.style.paddingLeft = 6 + Math.Max(0, frame.Depth) * 12;
             var stop = _model.HasBreakpoint(frame.State) ? "● " : string.Empty;
             row.Q<Label>("name").text = stop + (frame.IsBranch ? (frame.IsMainBranch ? "[main] " : "[side] ") : string.Empty) + frame.Name;
             var badge = row.Q<Label>("status");
             badge.text = BrainMonitorLook.Word(frame.Status);
-            badge.style.backgroundColor = BrainMonitorLook.Colour(frame.Status);
+            SetTone(badge, frame.Status == NpcFrameStatus.Running ? BrainTone.Ready : frame.Status == NpcFrameStatus.Waiting ? BrainTone.Waiting : frame.Status == NpcFrameStatus.Succeeded ? BrainTone.Taken : BrainTone.Blocked);
             var info = new List<string> { frame.Kind.ToString().ToLowerInvariant() };
             if (frame.Action.Length > 0) info.Add(frame.Action + (frame.ActionClass.Length > 0 ? " (" + frame.ActionClass + ")" : string.Empty));
             if (frame.Outcome.Length > 0) info.Add("→ " + frame.Outcome);
             info.Add(BrainMonitorLook.Seconds(frame.TimeInState));
             if (frame.Uninterruptible) info.Add(frame.Protects ? "uninterruptible: holds back" : "uninterruptible");
             row.Q<Label>("info").text = string.Join("  ·  ", info);
-            row.tooltip = frame.Path + "\nClick to pick this state for a breakpoint.";
-        }
-
-        private void ShowTransitions()
-        {
-            var rows = _model.TransitionRows();
-            var judged = rows.Count(r => !r.IsHeader && r.Transition.Verdict != NpcTransitionVerdict.NotJudged);
-            _transitionFold.text = "Transitions of the active states (" + rows.Count(r => !r.IsHeader) + ", " + judged + " judged): what each answered when it was last judged";
-            Fill(_transitionRows, rows, MakeTransitionRow, BindTransitionRow);
-        }
-
-        private VisualElement MakeTransitionRow()
-        {
-            var row = new VisualElement { style = { flexDirection = FlexDirection.Column, marginBottom = 2 } };
-            var top = new VisualElement { name = "top", style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            top.Add(Badge("verdict", 84));
-            top.Add(new Label { name = "target", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, whiteSpace = WhiteSpace.Normal } });
-            row.Add(top);
-            row.Add(new Label { name = "reason", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, marginLeft = 90, fontSize = 11, opacity = 0.85f } });
-            row.Add(new Label { name = "header", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 4, opacity = 0.9f } });
-            return row;
-        }
-
-        private static void BindTransitionRow(VisualElement row, BrainMonitorTransitionRow item)
-        {
-            var header = row.Q<Label>("header");
-            Display(header, item.IsHeader);
-            Display(row.Q("top"), !item.IsHeader);
-            Display(row.Q<Label>("reason"), !item.IsHeader);
-            if (item.IsHeader)
-            {
-                header.text = item.Owner;
-                return;
-            }
-            var t = item.Transition;
-            var badge = row.Q<Label>("verdict");
-            badge.text = BrainMonitorLook.Word(t.Verdict);
-            badge.style.backgroundColor = BrainMonitorLook.Colour(t.Verdict);
-            var stale = !t.Judged && t.Verdict != NpcTransitionVerdict.NotJudged && t.Verdict != NpcTransitionVerdict.Suspended;
-            row.style.opacity = stale || t.Verdict == NpcTransitionVerdict.NotJudged ? 0.65f : 1f;
-
-            var what = new List<string> { "→ " + t.ToName };
-            if (t.EventName.Length > 0) what.Add("on " + t.EventName);
-            if (t.FinishOn.Length > 0) what.Add("when finished: " + t.FinishOn);
-            if (t.Condition.Length > 0) what.Add("if " + t.Condition);
-            var flags = new List<string>();
-            if (t.IsInterrupt) flags.Add("interrupt");
-            if (t.IsForced) flags.Add("forced");
-            if (t.Reenters) flags.Add("reenters");
-            if (t.Priority != 0) flags.Add("priority " + t.Priority);
-            if (t.Cooldown > 0) flags.Add("cooldown " + t.Cooldown.ToString("0.##") + " s" + (t.CooldownLeft > 0 ? " (" + BrainMonitorLook.Seconds(t.CooldownLeft) + " left)" : string.Empty));
-            if (t.MaxFires > 0) flags.Add("fired " + t.Fires + "/" + t.MaxFires);
-            if (flags.Count > 0) what.Add("[" + string.Join(", ", flags) + "]");
-            row.Q<Label>("target").text = string.Join("   ", what);
-
-            var reason = t.Reason;
-            if (stale) reason += "   (judged in tick " + t.JudgedTick + ", not in the last one)";
-            if (t.ConditionResult.Length > 0) reason += "\n" + t.ConditionResult;
-            row.Q<Label>("reason").text = reason;
-            row.tooltip = t.Condition;
-        }
-
-        private void ShowInterrupts(NpcSnapshot snap)
-        {
-            _interruptFold.text = "Interrupts (" + snap.InterruptDepth + " of " + NpcLimits.InterruptStack + ")";
-            Fill(_interruptRows, snap.Interrupts, MakeInterruptRow, BindInterruptRow);
+            row.tooltip = frame.Path + "\nClick to see the ways out of it.";
         }
 
         private static VisualElement MakeInterruptRow()
         {
-            var row = new VisualElement { style = { flexDirection = FlexDirection.Column, marginBottom = 2 } };
-            row.Add(new Label { name = "head", enableRichText = false, style = { unityFontStyleAndWeight = FontStyle.Bold } });
-            row.Add(new Label { name = "aside", enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, marginLeft = 12, opacity = 0.85f } });
+            var row = Box(null, "bm-line");
+            row.Add(Text("head", "bm-bold", "bm-wrap"));
+            row.Add(Text("aside", "bm-wrap", "bm-small"));
             return row;
         }
 
         private static void BindInterruptRow(VisualElement row, NpcInterruptInfo item)
         {
-            row.Q<Label>("head").text = "#" + item.Depth + "  " + item.LevelName + "  interrupted by " + (item.Handler.Length > 0 ? item.Handler : "?") + "  (" + BrainMonitorLook.Seconds(item.Age) + " ago)";
+            row.Q<Label>("head").text = "#" + item.Depth + "  " + BrainWords.Path(item.LevelName) + " interrupted by " + (item.Handler.Length > 0 ? BrainWords.Path(item.Handler) : "?") + "  (" + BrainMonitorLook.Seconds(item.Age) + " ago)";
             var leaves = new List<string>();
             Leaves(item.Suspended, leaves);
             row.Q<Label>("aside").text = "waits for “Back”: " + string.Join("  |  ", leaves);
@@ -1035,39 +1587,79 @@ namespace Loreman.Dialogues.Editor
         private static void Leaves(NpcFrameInfo frame, List<string> into)
         {
             if (frame == null) return;
-            if (frame.Children.Count == 0) into.Add(frame.Path + " (" + BrainMonitorLook.Seconds(frame.TimeInState) + ")");
+            if (frame.Children.Count == 0) into.Add(BrainWords.Path(frame.Path) + " (" + BrainMonitorLook.Seconds(frame.TimeInState) + ")");
             foreach (var child in frame.Children) Leaves(child, into);
         }
 
+        // ── events and history ──
+
         private void ShowEvents(NpcSnapshot snap)
         {
-            _eventFold.text = "Events (" + snap.Events.Count + " waiting)";
-            Fill(_eventRows, snap.Events, () => new Label { enableRichText = false, style = { whiteSpace = WhiteSpace.Normal } }, (label, e) => ((Label)label).text = EventText(e));
-            Fill(_eventLogRows, snap.EventLog.Reverse().ToList(), () => new Label { enableRichText = false, style = { whiteSpace = WhiteSpace.Normal, opacity = 0.75f, fontSize = 11 } },
-                (label, e) => ((Label)label).text = BrainMonitorLook.Seconds(e.At).PadLeft(8) + "   " + e.Name + "   " + e.Fate.ToString().ToLowerInvariant() + (e.TakenBy.Length > 0 ? " by " + e.TakenBy : string.Empty));
+            _eventTitle.text = snap.Events.Count == 0 ? "No event waits to be heard" : "Waiting to be heard (" + snap.Events.Count + ")";
+            Fill(_eventRows, snap.Events, () => Text(null, "bm-line"), (label, e) => ((Label)label).text = EventText(e));
+            var log = snap.EventLog.Reverse().Select(e => e.Name + "  " + e.Fate.ToString().ToLowerInvariant() + (e.TakenBy.Length > 0 ? " by " + BrainWords.Path(e.TakenBy) : string.Empty) + "  (" + BrainWords.Ago(snap.WorldTime, e.At) + ")").ToList();
+            if (log.Count == 0) log.Add("Nothing recorded yet.");
+            Fill(_eventLogRows, log, () => Text(null, "bm-line", "bm-small"), (label, text) => ((Label)label).text = text);
         }
 
         private static string EventText(NpcEventInfo e)
         {
-            var text = e.Name + "   age " + BrainMonitorLook.Seconds(e.Age) + (e.KeepFor > 0 ? ", kept " + BrainMonitorLook.Seconds(e.KeepFor) + " (" + BrainMonitorLook.Seconds(e.Remaining) + " left)" : ", goes at the end of the tick that sees it");
+            var text = e.Name + "   sent " + BrainMonitorLook.Seconds(e.Age) + " ago" + (e.KeepFor > 0 ? ", kept " + BrainMonitorLook.Seconds(e.KeepFor) + " (" + BrainMonitorLook.Seconds(e.Remaining) + " left)" : ", goes at the end of the tick that sees it");
             if (e.Carried) text += ", held back";
             else if (e.Heard) text += ", heard by a tick";
-            if (e.Fields.Count > 0) text += "   " + string.Join(", ", e.Fields.Select(f => f.Key + "=" + NpcInspector.Format(f.Value)));
+            if (e.Fields.Count > 0) text += "\n" + string.Join(", ", e.Fields.Select(f => f.Key + " = " + NpcInspector.Format(f.Value)));
             return text;
         }
 
+        private void ShowHistory(NpcSnapshot snap)
+        {
+            _historyNote.text = snap.History.Count == 0 ? "Nothing recorded yet: the history begins when the NPC is selected (or with Record all)." : "Newest first. Click a line to light up its arrow.";
+            Fill(_historyRows, snap.History.Reverse().ToList(), MakeHistoryRow, (row, h) =>
+            {
+                row.userData = h;
+                var why = BrainWords.Why(h);
+                ((Label)row).text = BrainWords.Ago(snap.WorldTime, h.At) + "   " + BrainWords.Moment(h) + (why.Length > 0 ? "   (" + why + ")" : string.Empty);
+                row.EnableInClassList("bm-on", h.Transition >= 0 && h.Transition == _marked);
+            });
+        }
+
+        private VisualElement MakeHistoryRow()
+        {
+            var label = Text(null, "bm-line", "bm-link");
+            label.RegisterCallback<ClickEvent>(_ =>
+            {
+                if (!(label.userData is NpcHistoryInfo h) || h.Transition < 0) return;
+                _marked = h.Transition;
+                Refresh();
+            });
+            return label;
+        }
+
+        // ── memory ──
+
         private void ShowMemory(NpcSnapshot snap)
         {
-            _memoryFold.text = "Memory (" + snap.Variables.Count + ")";
-            Fill(_memoryRows, snap.Variables, MakeMemoryRow, BindMemoryRow);
+            _memoryNote.text = snap.Variables.Count == 0 ? "This brain has no variables." : "Type a value and press Enter: the running NPC gets it at once. Bold: not the default.";
+            var variables = BrainMonitorRules.ByScope(snap.Variables);
+            NpcScope? last = null;
+            Fill(_memoryRows, variables, MakeMemoryRow, (row, variable) =>
+            {
+                var group = row.Q<Label>("group");
+                Display(group, last != variable.Scope);
+                group.text = BrainMonitorRules.GroupOf(variable.Scope);
+                last = variable.Scope;
+                BindMemoryRow(row, variable);
+            });
         }
 
         private VisualElement MakeMemoryRow()
         {
-            var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 1 } };
-            row.Add(Badge("scope", 50));
-            row.Add(new Label { name = "name", enableRichText = false, style = { width = 150, flexShrink = 0, overflow = Overflow.Hidden } });
-            row.Add(new Label { name = "type", enableRichText = false, style = { width = 66, flexShrink = 0, opacity = 0.7f, fontSize = 11 } });
+            var row = new VisualElement();
+            row.Add(Text("group", "bm-group"));
+            var line = Box("line", "bm-memory");
+            line.Add(new Label { name = "name", enableRichText = false, style = { width = Length.Percent(42), flexShrink = 0, overflow = Overflow.Hidden, textOverflow = TextOverflow.Ellipsis, whiteSpace = WhiteSpace.NoWrap } });
+            line.Add(new Label { name = "type", enableRichText = false, style = { width = 56, flexShrink = 0, opacity = 0.6f, fontSize = 10 } });
+            row.Add(line);
             return row;
         }
 
@@ -1083,33 +1675,32 @@ namespace Loreman.Dialogues.Editor
                 shown.Blur();
             }
 
-            var badge = row.Q<Label>("scope");
-            badge.text = BrainMonitorLook.Word(variable.Scope);
-            badge.style.backgroundColor = BrainMonitorLook.Colour(variable.Scope);
-            row.Q<Label>("name").text = variable.Path;
-            row.Q<Label>("name").tooltip = variable.Path + " : " + variable.Type + (variable.Editable ? string.Empty : "\nread only");
+            var name = row.Q<Label>("name");
+            name.text = variable.Path;
+            name.EnableInClassList("bm-changed", variable.Scope != NpcScope.Param && !variable.Value.Equals(variable.Default));
             row.Q<Label>("type").text = variable.Type.ToString();
 
             var editor = row.Q("value");
             var wanted = !variable.Editable ? "label" : variable.Type == NpcValueType.Bool ? "toggle" : "text";
             if (editor == null || (string)editor.userData != wanted)
             {
-                if (editor != null) row.Remove(editor);
-                if (wanted == "label") editor = new Label { name = "value", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden } };
+                editor?.RemoveFromHierarchy();
+                if (wanted == "label") editor = new Label { name = "value", enableRichText = false, style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden, marginLeft = 3 } };
                 else if (wanted == "toggle")
                 {
-                    var toggle = new Toggle { name = "value" };
+                    var toggle = new Toggle { name = "value", style = { flexGrow = 1 } };
                     toggle.RegisterValueChangedCallback(e => CommitMemory(row, e.newValue ? "true" : "false"));
                     editor = toggle;
                 }
                 else
                 {
-                    var field = new TextField { name = "value", isDelayed = true, style = { flexGrow = 1, flexShrink = 1 } };
+                    var field = new TextField { name = "value", isDelayed = true, style = { flexGrow = 1, flexShrink = 1, minWidth = 40 } };
                     field.RegisterValueChangedCallback(e => CommitMemory(row, e.newValue));
                     editor = field;
                 }
                 editor.userData = wanted;
-                row.Add(editor);
+                var line = row.Q("line");
+                line.Insert(1, editor);
             }
             row.userData = new VariableTag { Instance = _model.Selected, Index = variable.Index };
             switch (editor)
@@ -1125,7 +1716,7 @@ namespace Loreman.Dialogues.Editor
                     label.text = variable.Text;
                     break;
             }
-            row.tooltip = variable.Path + " : " + variable.Type + (variable.Scope == NpcScope.Param ? "  (a parameter: read only)" : string.Empty);
+            row.tooltip = variable.Path + " : " + variable.Type + "\ndefault " + NpcInspector.Format(variable.Default) + (variable.Scope == NpcScope.Param ? "\na parameter: read only" : variable.Editable ? string.Empty : "\nread only");
         }
 
         /// <summary>A value typed into a row of the memory table is given to the variable the row was made for, and only while the NPC it was made for is the one that is selected.</summary>
@@ -1147,48 +1738,7 @@ namespace Loreman.Dialogues.Editor
             return focused != null && (focused == element || element.Contains(focused));
         }
 
-        private void ShowHistory(NpcSnapshot snap)
-        {
-            _historyFold.text = "History (" + snap.History.Count + ")";
-            Fill(_historyRows, snap.History.Reverse().ToList(), () => new Label { enableRichText = false, style = { whiteSpace = WhiteSpace.Normal } }, (label, h) => ((Label)label).text = HistoryText(h, snap.WorldTime));
-        }
-
-        private static string HistoryText(NpcHistoryInfo h, double now)
-        {
-            var arrow = h.FromName.Length > 0 ? h.FromName + " → " + h.ToName : h.ToName;
-            var kind = h.Kind == NpcHistoryKind.Transition ? string.Empty : h.Kind.ToString().ToLowerInvariant() + "  ";
-            return BrainMonitorLook.Seconds(Math.Max(0, now - h.At)).PadLeft(9) + " ago   " + kind + arrow + (h.Trigger.Length > 0 ? "   (" + h.Trigger + ")" : string.Empty);
-        }
-
-        private void ShowDo(NpcSnapshot snap)
-        {
-            var program = snap.Program;
-            if (!ReferenceEquals(program, _sendFor))
-            {
-                _sendFor = program;
-                _eventPicker.choices = program.EventTypes.Select(e => e.Name).ToList();
-                _eventPicker.SetValueWithoutNotify(_eventPicker.choices.FirstOrDefault() ?? string.Empty);
-                ShowEventFields();
-            }
-            if (!ReferenceEquals(program, _enterFor))
-            {
-                _enterFor = program;
-                var states = new List<string>();
-                for (var i = 1; i < program.StateCount; i++) states.Add(program.State(i).Path);
-                _statePicker.choices = states;
-                _statePicker.SetValueWithoutNotify(states.FirstOrDefault() ?? string.Empty);
-            }
-            var picked = _model.SelectedState;
-            var has = picked > 0 && picked < program.StateCount;
-            // a state that was clicked is also the one “Enter” offers
-            if (picked != _pickedShown && has) _statePicker.SetValueWithoutNotify(program.State(picked).Path);
-            _pickedShown = picked;
-            _breakpointState.text = has ? "State: " + program.State(picked).Path : "Click a state (in the graph or the active path) to pick it for a breakpoint.";
-            _breakpointToggle.text = has && _model.HasBreakpoint(picked) ? "Remove breakpoint" : "Set breakpoint";
-            _breakpointToggle.SetEnabled(has);
-            _breakpointClear.text = "Clear all (" + _model.Breakpoints + ")";
-            _breakpointClear.SetEnabled(_model.Breakpoints > 0);
-        }
+        // ── acting ──
 
         // one text box for each field of the picked event, named for it and typed by it
         private void ShowEventFields()
@@ -1201,8 +1751,8 @@ namespace Loreman.Dialogues.Editor
                 if (type.Name != _eventPicker.value) continue;
                 foreach (var field in type.Fields)
                 {
-                    var box = new TextField(field.Name + " (" + field.Type + ")") { name = "field-" + field.Name, tooltip = field.Type + (field.IsRequired ? "" : ", default " + NpcInspector.Format(field.Default)), style = { minWidth = 150 } };
-                    box.labelElement.style.minWidth = 0;
+                    var box = new TextField(field.Name) { name = "field-" + field.Name, tooltip = field.Type + (field.IsRequired ? "" : ", default " + NpcInspector.Format(field.Default)) };
+                    box.textEdition.placeholder = field.Type.ToString();
                     box.userData = field.Name;
                     _eventFields.Add(box);
                 }
@@ -1217,7 +1767,7 @@ namespace Loreman.Dialogues.Editor
             _model.SendEvent(_eventPicker.value, texts);
         }
 
-        private void EnterState()
+        private void EnterPickedState()
         {
             var program = _model.Snapshot?.Program;
             if (program == null) return;
@@ -1240,24 +1790,55 @@ namespace Loreman.Dialogues.Editor
             else ShowNotification(new GUIContent("This NPC has no object in the scene (it lives only in the world)."));
         }
 
+        // ── keys ──
+
+        private void OnKey(KeyDownEvent e)
+        {
+            if (!Playing()) return;
+            var target = e.target as VisualElement;
+            var typing = target is TextField || target?.GetFirstAncestorOfType<TextField>() != null;
+            var onControl = target is Button || target is Toggle || target is ToolbarToggle || target?.GetFirstAncestorOfType<Toggle>() != null || target?.GetFirstAncestorOfType<DropdownField>() != null || target is DropdownField;
+            var shortcut = BrainMonitorRules.ShortcutFor(e.keyCode, e.ctrlKey || e.commandKey || e.altKey, typing, onControl);
+            if (!Do(shortcut)) return;
+            e.StopPropagation();
+        }
+
+        /// <summary>What a key does. False: nothing, the key is someone else's.</summary>
+        internal bool Do(BrainShortcut shortcut)
+        {
+            switch (shortcut)
+            {
+                case BrainShortcut.Pause:
+                    if (_model.Current == null) return false;
+                    _model.TogglePause();
+                    return true;
+                case BrainShortcut.Step:
+                    if (_model.Current == null) return false;
+                    _model.Step();
+                    return true;
+                case BrainShortcut.FrameCurrent:
+                    _graphElement.FrameCurrent();
+                    return true;
+                case BrainShortcut.FrameAll:
+                    _graphElement.FrameAll();
+                    return true;
+                case BrainShortcut.Back:
+                    if (_model.SelectedState < 0 && _model.SelectedTransition < 0 && _marked < 0 && tray.Length == 0) return false;
+                    _marked = -1;
+                    tray = string.Empty;
+                    _model.SelectState(-1);
+                    Refresh();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         // ── small pieces ──
 
         private static bool Same(List<string> shown, List<string> wanted) => shown != null && shown.SequenceEqual(wanted);
 
         private static void Display(VisualElement element, bool shown) => element.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
-
-        private static Label Badge(string name, float width)
-        {
-            var badge = new Label { name = name, enableRichText = false };
-            badge.style.width = width;
-            badge.style.flexShrink = 0;
-            badge.style.marginRight = 6;
-            badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-            badge.style.color = new Color(0.1f, 0.1f, 0.1f);
-            badge.style.fontSize = 11;
-            badge.style.borderTopLeftRadius = badge.style.borderTopRightRadius = badge.style.borderBottomLeftRadius = badge.style.borderBottomRightRadius = 4;
-            return badge;
-        }
 
         // the elements of a list are kept and only given their new words, so a field is not replaced under the mouse by every look
         private static void Fill<T>(VisualElement parent, IReadOnlyList<T> items, Func<VisualElement> make, Action<VisualElement, T> bind)
@@ -1265,6 +1846,36 @@ namespace Loreman.Dialogues.Editor
             while (parent.childCount > items.Count) parent.RemoveAt(parent.childCount - 1);
             while (parent.childCount < items.Count) parent.Add(make());
             for (var i = 0; i < items.Count; i++) bind(parent[i], items[i]);
+        }
+
+        /// <summary>A part of the window with nothing to show: what is going on, what to do, and a button when there is one.</summary>
+        private sealed class EmptyState : VisualElement
+        {
+            private readonly Label _title;
+            private readonly Label _body;
+            private readonly Button _action;
+
+            public EmptyState(string name, Action action)
+            {
+                this.name = name;
+                AddToClassList("bm-empty");
+                _title = Text(name + "-title", "bm-empty-title");
+                _body = Text(name + "-body", "bm-empty-body");
+                _action = new Button(() => action?.Invoke()) { name = name + "-action" };
+                Add(_title);
+                Add(_body);
+                Add(_action);
+            }
+
+            public void Set(BrainMonitorEmpty empty)
+            {
+                Display(this, empty != null);
+                if (empty == null) return;
+                _title.text = empty.Title;
+                _body.text = empty.Body;
+                _action.text = empty.Action;
+                Display(_action, empty.Action.Length > 0);
+            }
         }
     }
 }

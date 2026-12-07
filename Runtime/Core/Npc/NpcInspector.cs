@@ -136,6 +136,23 @@ namespace Loreman.Npc
         Busy,
     }
 
+    /// <summary>One comparison, query or check of a condition, with what it was when the condition was last worked out.</summary>
+    public sealed class NpcConditionPartInfo
+    {
+        internal NpcConditionPartInfo() { }
+
+        /// <summary>The part as the brain has it: “hour >= 22”.</summary>
+        public string Text { get; internal set; } = string.Empty;
+
+        /// <summary>What it looked at: “hour = 14”; empty when nothing was recorded or both sides are written into the brain.</summary>
+        public string Values { get; internal set; } = string.Empty;
+
+        /// <summary>What it came to; null when it was not looked at (an AND or an OR was already decided).</summary>
+        public bool? Result { get; internal set; }
+
+        public override string ToString() => Text + (Result.HasValue ? (Result.Value ? " true" : " false") : " ?") + (Values.Length > 0 ? " (" + Values + ")" : string.Empty);
+    }
+
     /// <summary>One transition of a state, with what it answered when it was judged last.</summary>
     public sealed class NpcTransitionInfo
     {
@@ -174,6 +191,9 @@ namespace Loreman.Npc
 
         /// <summary>The condition with what each leaf was when it was last worked out and what it answered; empty when it was not worked out when the transition was judged last.</summary>
         public string ConditionResult { get; internal set; } = string.Empty;
+
+        /// <summary>The parts of the condition, in the order they are written, with what each looked at; empty when the condition was not worked out when the transition was judged last.</summary>
+        public IReadOnlyList<NpcConditionPartInfo> ConditionParts { get; internal set; } = Array.Empty<NpcConditionPartInfo>();
 
         public float Cooldown { get; internal set; }
 

@@ -1,0 +1,368 @@
+/* The Brain Monitor. Colours of the surroundings come from the theme of the editor, so both skins work; the colours that mean something (the tones) are the same in both. */
+
+.bm-root Label {
+    -unity-text-overflow-position: end;
+}
+
+.bm-dim {
+    opacity: 0.65;
+}
+
+.bm-small {
+    font-size: 11px;
+}
+
+.bm-bold {
+    -unity-font-style: bold;
+}
+
+.bm-wrap {
+    white-space: normal;
+}
+
+.bm-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.bm-spacer {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.bm-chip {
+    font-size: 10px;
+    padding: 0 5px;
+    margin: 0 0 0 5px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    background-color: var(--unity-colors-helpbox-background);
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+/* ── tones: a tinted badge with a frame; its words stay in the text colour of the skin ── */
+
+.bm-badge {
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    border-radius: 4px;
+    border-width: 1px;
+    padding: 1px 4px;
+    margin: 0 6px 0 0;
+    flex-shrink: 0;
+}
+
+.bm-tone-taken { background-color: rgba(80, 190, 95, 0.30); border-color: rgb(80, 175, 95); }
+.bm-tone-ready { background-color: rgba(70, 160, 240, 0.30); border-color: rgb(70, 145, 220); }
+.bm-tone-waiting { background-color: rgba(150, 160, 180, 0.22); border-color: rgb(135, 150, 175); }
+.bm-tone-false { background-color: rgba(225, 140, 50, 0.28); border-color: rgb(210, 130, 45); }
+.bm-tone-blocked { background-color: rgba(225, 75, 75, 0.30); border-color: rgb(215, 80, 80); }
+.bm-tone-idle { background-color: rgba(128, 128, 128, 0.10); border-color: rgba(128, 128, 128, 0.45); }
+.bm-tone-paused { background-color: rgba(230, 180, 50, 0.30); border-color: rgb(210, 160, 35); }
+
+/* ── empty states ── */
+
+.bm-empty {
+    padding: 18px 20px 12px 20px;
+    flex-shrink: 0;
+    align-items: flex-start;
+}
+
+.bm-empty-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.bm-empty-body {
+    white-space: normal;
+    opacity: 0.8;
+    max-width: 620px;
+}
+
+.bm-empty Button {
+    margin: 10px 0 0 0;
+    padding: 3px 14px;
+}
+
+/* ── the list of NPCs ── */
+
+.bm-left {
+    border-right-width: 1px;
+    border-color: var(--unity-colors-default-border);
+}
+
+.bm-filters {
+    padding: 2px 4px 4px 4px;
+    border-bottom-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-filters .unity-base-field__label {
+    min-width: 62px;
+    width: 62px;
+}
+
+.bm-item {
+    justify-content: center;
+    padding: 0 6px;
+}
+
+.bm-marker-failed, .bm-marker-looping { background-color: rgba(225, 75, 75, 0.35); border-color: rgb(215, 80, 80); }
+.bm-marker-held { background-color: rgba(230, 180, 50, 0.35); border-color: rgb(210, 160, 35); }
+.bm-marker-interrupted { background-color: rgba(224, 168, 60, 0.18); border-color: rgb(190, 140, 50); }
+
+/* ── the head of the selected NPC ── */
+
+.bm-head {
+    flex-shrink: 0;
+    padding: 4px 6px 0 8px;
+}
+
+.bm-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    flex-shrink: 1;
+    overflow: hidden;
+    -unity-text-overflow-position: end;
+    text-overflow: ellipsis;
+}
+
+.bm-now {
+    flex-shrink: 0;
+    margin: 3px 6px 2px 6px;
+    padding: 4px 8px 5px 8px;
+    border-left-width: 4px;
+    border-radius: 4px;
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-now-running { border-left-color: rgb(80, 165, 245); }
+.bm-now-waiting { border-left-color: rgb(150, 160, 180); }
+.bm-now-paused { border-left-color: rgb(225, 175, 40); }
+.bm-now-trouble { border-left-color: rgb(225, 75, 75); }
+
+.bm-now-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    flex-shrink: 1;
+    white-space: normal;
+    margin-right: 10px;
+}
+
+.bm-now-doing {
+    font-size: 12px;
+    flex-shrink: 1;
+    white-space: normal;
+}
+
+.bm-now-notes {
+    white-space: normal;
+    font-size: 11px;
+    opacity: 0.85;
+    margin-top: 1px;
+}
+
+.bm-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    padding: 0 4px;
+    align-items: center;
+}
+
+.bm-actions Button {
+    margin: 1px 2px;
+    padding: 1px 8px;
+}
+
+.bm-on {
+    background-color: var(--unity-colors-highlight-background);
+}
+
+.bm-tray {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    align-items: center;
+    margin: 1px 6px 3px 6px;
+    padding: 4px;
+    border-width: 1px;
+    border-radius: 4px;
+    border-color: var(--unity-colors-helpbox-border);
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-tray .unity-base-field__label {
+    min-width: 0;
+    padding-right: 4px;
+}
+
+.bm-tray DropdownField {
+    min-width: 160px;
+}
+
+.bm-tray TextField {
+    min-width: 130px;
+}
+
+/* ── the graph and the panel ── */
+
+.bm-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    border-top-width: 1px;
+    border-color: var(--unity-colors-default-border);
+}
+
+.bm-graph-column {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.bm-panel {
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+    background-color: var(--unity-colors-window-background);
+    border-color: var(--unity-colors-default-border);
+}
+
+.bm-legend {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 6px 8px;
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: var(--unity-colors-helpbox-border);
+    background-color: var(--unity-colors-window-background);
+    max-width: 300px;
+}
+
+.bm-peek {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    padding: 4px 6px;
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: var(--unity-colors-helpbox-border);
+    background-color: var(--unity-colors-window-background);
+    flex-direction: row;
+    align-items: center;
+}
+
+.bm-recent {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    height: 24px;
+    overflow: hidden;
+    padding-left: 6px;
+    border-top-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    background-color: var(--unity-colors-toolbar-background);
+}
+
+.bm-recent Button {
+    margin: 0 2px;
+    padding: 0 7px;
+    flex-shrink: 0;
+    font-size: 11px;
+    border-radius: 9px;
+}
+
+.bm-section-title {
+    -unity-font-style: bold;
+    margin: 8px 6px 2px 6px;
+    white-space: normal;
+}
+
+.bm-why-title {
+    font-size: 14px;
+    -unity-font-style: bold;
+    white-space: normal;
+    margin: 4px 6px 0 6px;
+}
+
+.bm-summary {
+    white-space: normal;
+    margin: 2px 6px 4px 6px;
+}
+
+.bm-card {
+    margin: 1px 4px 3px 4px;
+    padding: 3px 6px 4px 6px;
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: var(--unity-colors-helpbox-border);
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-card:hover {
+    border-color: var(--unity-colors-highlight-background);
+}
+
+.bm-picked {
+    border-color: rgb(80, 165, 245);
+    border-width: 2px;
+}
+
+.bm-card-header {
+    -unity-font-style: bold;
+    font-size: 11px;
+    opacity: 0.75;
+    margin: 6px 6px 1px 6px;
+    white-space: normal;
+}
+
+.bm-line {
+    padding: 1px 6px;
+    white-space: normal;
+}
+
+.bm-link:hover {
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-group {
+    -unity-font-style: bold;
+    font-size: 11px;
+    opacity: 0.75;
+    margin: 6px 6px 1px 6px;
+}
+
+.bm-memory {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 6px;
+    min-height: 20px;
+}
+
+.bm-changed {
+    -unity-font-style: bold;
+}
+
+.bm-report {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border-top-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    background-color: var(--unity-colors-helpbox-background);
+}
+
+.bm-error {
+    background-color: rgba(225, 75, 75, 0.30);
+}

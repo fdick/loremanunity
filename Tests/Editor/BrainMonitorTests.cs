@@ -226,7 +226,7 @@ namespace Loreman.Dialogues.Tests
             window.CreateGUI();
             window.Model.Choose(rig.World);
             window.Model.Select(anna);
-            window.ShowsGraph = false; // the memory is among the details
+            window.Tab = BrainMonitorTab.Memory;
             var row = window.rootVisualElement.Q("memory-rows")[1]; // hp
             Assert.IsTrue(window.CommitMemory(row, "11"));
             Assert.AreEqual(11, anna.Get("hp").AsInt);
@@ -446,15 +446,13 @@ namespace Loreman.Dialogues.Tests
             _model.Select(anna);
             rig.Tick();
             _model.Poll();
-            var rows = _model.TransitionRows();
-            CollectionAssert.AreEqual(new[] { "Any state in the brain", "Patrol/Walk" }, rows.Where(r => r.IsHeader).Select(r => r.Owner));
-            var transitions = rows.Where(r => !r.IsHeader).Select(r => r.Transition).ToList();
-            Assert.AreEqual(2, transitions.Count);
-            Assert.AreEqual(NpcTransitionKind.Global, transitions[0].Kind, "outer before inner");
-            Assert.AreEqual("Fight", transitions[0].ToName);
-            Assert.AreEqual(NpcTransitionVerdict.NoEvent, transitions[0].Verdict);
-            Assert.AreEqual(NpcTransitionVerdict.ConditionFalse, transitions[1].Verdict);
-            Assert.AreEqual("Patrol/Rest", transitions[1].ToName);
+            var rows = BrainWhy.Next(_model.Snapshot).Rows;
+            CollectionAssert.AreEqual(new[] { "At any time", "From Patrol › Walk" }, rows.Where(r => r.IsHeader).Select(r => r.Title));
+            var arrows = rows.Where(r => !r.IsHeader).ToList();
+            CollectionAssert.AreEqual(new[] { "→ Fight", "→ Patrol › Rest" }, arrows.Select(r => r.Title), "outer before inner");
+            CollectionAssert.AreEqual(new[] { BrainTone.Waiting, BrainTone.False }, arrows.Select(r => r.Tone));
+            Assert.AreEqual("Waiting for the event Shout.", arrows[0].Sentence);
+            Assert.AreEqual("Condition is false: go == true (go = false).", arrows[1].Sentence);
         }
 
         [Test]
@@ -685,7 +683,8 @@ namespace Loreman.Dialogues.Tests
             window.ScanNow();
 
             var root = window.rootVisualElement;
-            StringAssert.Contains("Play Mode", root.Q<HelpBox>("message").text);
+            StringAssert.Contains("Press Play", root.Q<Label>("message-title").text);
+            Assert.AreEqual(BrainMonitorEmpty.Play, root.Q<Button>("message-action").text);
             Assert.IsTrue(IsShown(root.Q("scene")));
             Assert.IsFalse(IsShown(root.Q("content")));
             var rows = root.Q("scene-rows");
@@ -713,7 +712,7 @@ namespace Loreman.Dialogues.Tests
 
             Assert.IsTrue(IsShown(root.Q("content")));
             Assert.IsFalse(IsShown(root.Q("scene")));
-            Assert.IsFalse(IsShown(root.Q<HelpBox>("message")));
+            Assert.IsFalse(IsShown(root.Q("message")));
             Assert.AreEqual(3, root.Q<ListView>("instances").itemsSource.Count);
             StringAssert.Contains("3 NPC", root.Q<Label>("list-summary").text);
             Assert.IsTrue(IsShown(root.Q("nothing")));
@@ -728,14 +727,17 @@ namespace Loreman.Dialogues.Tests
             Assert.IsFalse(IsShown(root.Q("nothing")));
             StringAssert.Contains("Guard Boris", root.Q<Label>("title").text);
             StringAssert.Contains("guard", root.Q<Label>("subtitle").text);
-            StringAssert.Contains("Far", root.Q<Label>("subtitle").text);
+            Assert.AreEqual("Far", root.Q<Label>("class-chip").text);
+            Assert.AreEqual("Patrol › Walk", root.Q<Label>("now-title").text);
+            StringAssert.Contains("Probe running", root.Q<Label>("now-doing").text);
 
             Assert.IsTrue(window.ShowsGraph, "the graph is what is shown first");
             Assert.IsTrue(IsShown(root.Q("graph-area")));
-            Assert.IsFalse(IsShown(root.Q("details-scroll")));
+            Assert.IsTrue(IsShown(root.Q("details-scroll")), "a wide window has the reasons beside the graph");
             window.ShowsGraph = false;
             Assert.IsFalse(IsShown(root.Q("graph-area")));
             Assert.IsTrue(IsShown(root.Q("details-scroll")));
+            window.ShowsGraph = true;
 
             var path = root.Q("path-rows");
             Assert.AreEqual(2, path.childCount, "Patrol, Walk");
@@ -746,8 +748,9 @@ namespace Loreman.Dialogues.Tests
             var transitions = root.Q("transition-rows");
             Assert.AreEqual(4, transitions.childCount, "two headers and two transitions");
             var judged = transitions.Children().Select(r => r.Q<Label>("verdict")).Where(l => l != null && IsShown(l.parent)).Select(l => l.text).ToList();
-            CollectionAssert.AreEqual(new[] { "no event", "false" }, judged);
+            CollectionAssert.AreEqual(new[] { "Waiting", "False" }, judged);
 
+            window.Tab = BrainMonitorTab.Memory;
             var memory = root.Q("memory-rows");
             Assert.AreEqual(2, memory.childCount);
             Assert.IsNotNull(memory[0].Q("value"));
@@ -763,6 +766,7 @@ namespace Loreman.Dialogues.Tests
             window.Refresh();
             StringAssert.Contains("Sent Shout", root.Q<Label>("report").text);
 
+            window.Tab = BrainMonitorTab.Why;
             window.Model.SelectState(boris.Program.FindState("Patrol/Walk"));
             window.Refresh();
             Assert.AreEqual("Set breakpoint", root.Q<Button>("breakpoint-toggle").text);
@@ -770,6 +774,8 @@ namespace Loreman.Dialogues.Tests
             window.Refresh();
             Assert.AreEqual("Remove breakpoint", root.Q<Button>("breakpoint-toggle").text);
             Assert.AreEqual(1, rig.World.Breakpoints.Count);
+            window.Model.SelectState(-1);
+            window.Refresh();
             StringAssert.StartsWith("● ", root.Q("path-rows")[1].Q<Label>("name").text);
 
             Assert.IsTrue(window.Model.TogglePause().Ok);
@@ -797,14 +803,14 @@ namespace Loreman.Dialogues.Tests
             window.Model.Poll();
             window.Refresh();
             Assert.IsFalse(IsShown(window.rootVisualElement.Q("details")));
-            StringAssert.Contains("taken out", window.rootVisualElement.Q<Label>("nothing").text);
+            StringAssert.Contains("taken out", window.rootVisualElement.Q<Label>("nothing-body").text);
 
             NpcWorldRegistry.Clear();
             window.Follow();
             window.Refresh();
             Assert.IsNull(window.Model.Current);
             Assert.IsFalse(IsShown(window.rootVisualElement.Q("content")));
-            StringAssert.Contains("No world", window.rootVisualElement.Q<HelpBox>("message").text);
+            StringAssert.Contains("No world", window.rootVisualElement.Q<Label>("message-body").text);
         }
     }
 }

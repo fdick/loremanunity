@@ -41,17 +41,6 @@ namespace Loreman.Dialogues.Editor
         }
     }
 
-    /// <summary>One line of the transitions list: the owner of the transitions (a state or the “any state” of a level), or one transition.</summary>
-    internal sealed class BrainMonitorTransitionRow
-    {
-        public bool IsHeader { get; set; }
-
-        /// <summary>The path of the state, “any state” of the level, or the brain.</summary>
-        public string Owner { get; set; }
-
-        public NpcTransitionInfo Transition { get; set; }
-    }
-
     /// <summary>What a button of the monitor did: whether it did anything, and what to tell the person.</summary>
     internal readonly struct BrainMonitorResult
     {
@@ -88,6 +77,7 @@ namespace Loreman.Dialogues.Editor
         private bool _restoreObserve;
         private NpcSnapshot _snapshot;
         private int _selectedState = -1;
+        private int _selectedTransition = -1;
         private string _search = string.Empty;
         private string _profile = string.Empty;
         private string _stateFilter = string.Empty;
@@ -117,6 +107,9 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The state the person has picked in the tree, for a breakpoint: an index of the program; -1 for none.</summary>
         public int SelectedState => _selectedState;
+
+        /// <summary>The arrow the person has picked (in the graph or the history): an index of the program; -1 for none. A state and an arrow are not picked at once.</summary>
+        public int SelectedTransition => _selectedTransition;
 
         /// <summary>What the last button said.</summary>
         public string Message { get; private set; } = string.Empty;
@@ -240,7 +233,19 @@ namespace Loreman.Dialogues.Editor
             }
         }
 
-        public bool IsFiltering => _search.Trim().Length > 0 || _profile.Length > 0 || _stateFilter.Trim().Length > 0 || _tickClass.HasValue;
+        public bool IsFiltering => _search.Trim().Length > 0 || ActiveFilters > 0;
+
+        /// <summary>How many of the filters behind the “Filters” button narrow the list (the search is seen by itself).</summary>
+        public int ActiveFilters => (_profile.Length > 0 ? 1 : 0) + (_stateFilter.Trim().Length > 0 ? 1 : 0) + (_tickClass.HasValue ? 1 : 0);
+
+        public void ClearFilters()
+        {
+            _search = string.Empty;
+            _profile = string.Empty;
+            _stateFilter = string.Empty;
+            _tickClass = null;
+            Notify();
+        }
 
         private void Set(ref string field, string value)
         {
@@ -307,6 +312,7 @@ namespace Loreman.Dialogues.Editor
             SelectionLost = false;
             _selected = instance;
             _selectedState = -1;
+            _selectedTransition = -1;
             if (instance != null)
             {
                 _restoreObserve = instance.Observe;
@@ -322,6 +328,7 @@ namespace Loreman.Dialogues.Editor
             _selected = null;
             _snapshot = null;
             _selectedState = -1;
+            _selectedTransition = -1;
         }
 
         /// <summary>
@@ -344,9 +351,32 @@ namespace Loreman.Dialogues.Editor
 
         public void SelectState(int state)
         {
-            if (_selectedState == state) return;
+            if (_selectedState == state && _selectedTransition < 0) return;
             _selectedState = state;
+            _selectedTransition = -1;
             Notify();
+        }
+
+        public void SelectTransition(int transition)
+        {
+            if (_selectedTransition == transition && _selectedState < 0) return;
+            _selectedTransition = transition;
+            _selectedState = -1;
+            Notify();
+        }
+
+        /// <summary>A world with a single NPC needs no click: it is selected, unless one is already, or the person's NPC has just gone.</summary>
+        public bool SelectOnlyNpc()
+        {
+            if (_current == null || _selected != null || SelectionLost) return false;
+            NpcInstance only = null;
+            foreach (var instance in _current.Instances)
+            {
+                if (instance.IsRemoved) continue;
+                if (only != null) return false;
+                only = instance;
+            }
+            return only != null && Select(only);
         }
 
         /// <summary>The selected NPC was taken out of the world (the object was disabled or destroyed); a new selection clears it.</summary>
@@ -367,6 +397,7 @@ namespace Loreman.Dialogues.Editor
                 {
                     Select(hit);
                     _selectedState = state;
+                    _selectedTransition = -1;
                     _notice = Message;
                 }
             }
@@ -389,53 +420,6 @@ namespace Loreman.Dialogues.Editor
             var notice = _notice;
             _notice = null;
             return notice;
-        }
-
-        // ── what the snapshot says, as lines ──
-
-        /// <summary>The transitions of the active states and levels, in the order they are checked: for each level its “any state” transitions, then those of its active state. Owners with nothing to say are left out.</summary>
-        public List<BrainMonitorTransitionRow> TransitionRows()
-        {
-            var rows = new List<BrainMonitorTransitionRow>();
-            if (_snapshot?.Root == null) return rows;
-            AddTransitions(rows, _snapshot.Root);
-            return rows;
-        }
-
-        private static void AddTransitions(List<BrainMonitorTransitionRow> rows, NpcFrameInfo frame)
-        {
-            if (frame.AnyState.Count > 0)
-            {
-                rows.Add(new BrainMonitorTransitionRow { IsHeader = true, Owner = "Any state in " + (frame.Parent == null ? "the brain" : frame.Path) });
-                foreach (var t in frame.AnyState) rows.Add(new BrainMonitorTransitionRow { Transition = t, Owner = frame.Path });
-            }
-            if (frame.Outgoing.Count > 0)
-            {
-                rows.Add(new BrainMonitorTransitionRow { IsHeader = true, Owner = frame.Path });
-                foreach (var t in frame.Outgoing) rows.Add(new BrainMonitorTransitionRow { Transition = t, Owner = frame.Path });
-            }
-            foreach (var child in frame.Children) AddTransitions(rows, child);
-        }
-
-        /// <summary>The transitions of one state, active or not: those that leave it, and for a state that holds others the “any state” of its level.</summary>
-        public List<BrainMonitorTransitionRow> RowsOfState(int state)
-        {
-            var rows = new List<BrainMonitorTransitionRow>();
-            if (_selected == null || _selected.IsRemoved || state <= 0 || state >= _selected.Program.StateCount) return rows;
-            var program = _selected.Program;
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var header = false;
-                for (var i = 0; i < program.TransitionCount; i++)
-                {
-                    var t = program.Transition(i);
-                    if (pass == 0 ? t.Kind != NpcTransitionKind.Global || t.Level != state : t.From != state) continue;
-                    if (!header) rows.Add(new BrainMonitorTransitionRow { IsHeader = true, Owner = pass == 0 ? "At any time in " + program.State(state).Path : "Leaves " + program.State(state).Path });
-                    header = true;
-                    rows.Add(new BrainMonitorTransitionRow { Transition = NpcInspector.Transition(_selected, i), Owner = program.State(state).Path });
-                }
-            }
-            return rows;
         }
 
         // ── acting ──
@@ -477,7 +461,7 @@ namespace Loreman.Dialogues.Editor
                     values[pair.Key] = value;
                 }
             }
-            return Say(NpcInspector.TrySend(_selected, eventName, values, out var error) ? BrainMonitorResult.Done("Sent " + eventName + ". The NPC hears it at its next tick.") : BrainMonitorResult.Refused(error));
+            return Say(NpcInspector.TrySend(_selected, eventName, values, out var error) ? BrainMonitorResult.Done("Sent " + eventName + ". The NPC hears it at its next tick" + (_current != null && _current.Paused ? " (the world is paused: press Step)." : ".")) : BrainMonitorResult.Refused(error));
         }
 
         public BrainMonitorResult EnterState(int state)
@@ -527,6 +511,14 @@ namespace Loreman.Dialogues.Editor
                 _debugByMe = value;
                 Notify();
             }
+        }
+
+        /// <summary>Forgets what the last button said (the person closed it).</summary>
+        public void Dismiss()
+        {
+            Message = string.Empty;
+            MessageIsError = false;
+            Notify();
         }
 
         /// <summary>Is there a breakpoint on this state (of any NPC, or of the selected one)?</summary>

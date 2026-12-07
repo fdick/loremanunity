@@ -7,9 +7,43 @@ using UnityEngine.UIElements;
 
 namespace Loreman.Dialogues.Editor
 {
+    /// <summary>The colours of the graph, for the dark and the light skin of the editor.</summary>
+    internal sealed class BrainGraphTheme
+    {
+        public Color Paper, Block, Line, Ink, Dim, Unjudged, ActiveLine, ActiveFill, LeafLine, LeafFill, LeafInk, AsideLine, AsideFill, AsideInk, ExitGood, ExitBad, LabelBack, FrameFill;
+
+        /// <summary>The colours of the answers are made for dark paper: on light paper they are darkened by this.</summary>
+        public float VerdictShade = 1;
+
+        public static readonly BrainGraphTheme Dark = new BrainGraphTheme
+        {
+            Paper = new Color32(0x24, 0x26, 0x2a, 0xff), Block = new Color32(0x3c, 0x40, 0x48, 0xff), Line = new Color32(0x66, 0x6c, 0x77, 0xff),
+            Ink = new Color32(0xf0, 0xf2, 0xf5, 0xff), Dim = new Color32(0xb6, 0xbc, 0xc7, 0xff), Unjudged = new Color32(0x80, 0x86, 0x92, 0xff),
+            ActiveLine = new Color32(0x4f, 0x9d, 0xe6, 0xff), ActiveFill = new Color32(0x2f, 0x44, 0x5c, 0xff),
+            LeafLine = new Color32(0x8f, 0xd6, 0xff, 0xff), LeafFill = new Color32(0x1d, 0x5c, 0x94, 0xff), LeafInk = new Color32(0xc4, 0xea, 0xff, 0xff),
+            AsideLine = new Color32(0xe0, 0xa8, 0x3c, 0xff), AsideFill = new Color32(0x4a, 0x3d, 0x24, 0xff), AsideInk = new Color32(0xf3, 0xc7, 0x6c, 0xff),
+            ExitGood = new Color32(0x5f, 0xb8, 0x6a, 0xff), ExitBad = new Color32(0xd9, 0x60, 0x60, 0xff),
+            LabelBack = new Color32(0x1c, 0x1e, 0x22, 0xf2), FrameFill = new Color(1, 1, 1, 0.035f),
+        };
+
+        public static readonly BrainGraphTheme Light = new BrainGraphTheme
+        {
+            Paper = new Color32(0xd6, 0xd8, 0xdc, 0xff), Block = new Color32(0xf4, 0xf5, 0xf7, 0xff), Line = new Color32(0x8a, 0x90, 0x9b, 0xff),
+            Ink = new Color32(0x12, 0x14, 0x18, 0xff), Dim = new Color32(0x4a, 0x50, 0x5b, 0xff), Unjudged = new Color32(0x6c, 0x72, 0x7e, 0xff),
+            ActiveLine = new Color32(0x1f, 0x6f, 0xc4, 0xff), ActiveFill = new Color32(0xcf, 0xe2, 0xf7, 0xff),
+            LeafLine = new Color32(0x0b, 0x5c, 0xb0, 0xff), LeafFill = new Color32(0xab, 0xd2, 0xfb, 0xff), LeafInk = new Color32(0x06, 0x3b, 0x75, 0xff),
+            AsideLine = new Color32(0xa8, 0x70, 0x08, 0xff), AsideFill = new Color32(0xf7, 0xe5, 0xbb, 0xff), AsideInk = new Color32(0x6e, 0x48, 0x02, 0xff),
+            ExitGood = new Color32(0x2c, 0x80, 0x38, 0xff), ExitBad = new Color32(0xb0, 0x2e, 0x2e, 0xff),
+            LabelBack = new Color32(0xf8, 0xf8, 0xfa, 0xf2), FrameFill = new Color(0, 0, 0, 0.04f), VerdictShade = 0.55f,
+        };
+
+        public static BrainGraphTheme Current => EditorGUIUtility.isProSkin ? Dark : Light;
+    }
+
     /// <summary>
     /// Draws a <see cref="BrainGraphModel"/>: blocks and frames as elements, the arrows with the painter of UI Toolkit (in several elements, as one may not hold too many vertices), the words
-    /// of the arrows as they come into view. Middle drag (or Alt and drag) moves the canvas, the wheel zooms about the pointer. The elements are made once for a model; looking again
+    /// of the arrows as they come into view. Dragging the paper (also with the middle button, or Alt) moves the canvas, the wheel zooms about the pointer. How much is written depends on the
+    /// zoom (<see cref="BrainGraphModel.DetailAt"/>); with <see cref="Focus"/> what cannot happen now is dimmed. The elements are made once for a model; looking again
     /// (<see cref="Refresh"/>) changes only the words and colours of what changed.
     /// </summary>
     internal sealed class BrainGraphView : VisualElement
@@ -17,32 +51,20 @@ namespace Loreman.Dialogues.Editor
         public const float MinZoom = 0.04f;
         public const float MaxZoom = 2f;
 
-        // below these the words are too small to read and are not drawn
-        private const float TextZoom = 0.22f;
-        private const float LabelZoom = 0.5f;
         private const int EdgesInAnElement = 60;
 
-        private static readonly Color Paper = new Color32(0x24, 0x26, 0x2a, 0xff);
-        private static readonly Color Block = new Color32(0x3a, 0x3e, 0x46, 0xff);
-        private static readonly Color Line = new Color32(0x5c, 0x61, 0x6b, 0xff);
-        private static readonly Color Ink = new Color32(0xe6, 0xe8, 0xec, 0xff);
-        private static readonly Color Dim = new Color32(0xa3, 0xa9, 0xb4, 0xff);
-        private static readonly Color Unjudged = new Color32(0x80, 0x86, 0x92, 0xff);
-        internal static readonly Color ActiveLine = new Color32(0x4f, 0x9d, 0xe6, 0xff);
-        internal static readonly Color LeafLine = new Color32(0x8f, 0xd6, 0xff, 0xff);
-        internal static readonly Color LeafFill = new Color32(0x1d, 0x55, 0x86, 0xff);
-        private static readonly Color ActiveFill = new Color32(0x2f, 0x44, 0x5c, 0xff);
-        internal static readonly Color AsideLine = new Color32(0xe0, 0xa8, 0x3c, 0xff);
-        private static readonly Color AsideFill = new Color32(0x4a, 0x3d, 0x24, 0xff);
-        private static readonly Color ExitGood = new Color32(0x5f, 0xb8, 0x6a, 0xff);
-        private static readonly Color ExitBad = new Color32(0xd9, 0x60, 0x60, 0xff);
+        // below this the blocks are too small to read: what the NPC does is named by a tag over the view
+        private const float TagZoom = 0.48f;
+
         internal static readonly Color BreakpointColour = new Color32(0xf2, 0x45, 0x45, 0xff);
 
+        private readonly BrainGraphTheme _theme = BrainGraphTheme.Current;
         private readonly VisualElement _canvas;
         private readonly VisualElement _frames;
         private readonly VisualElement _lines;
         private readonly VisualElement _blocks;
         private readonly VisualElement _labels;
+        private readonly VisualElement _tags;
         private readonly Dictionary<BrainGraphNode, NodeView> _nodes = new Dictionary<BrainGraphNode, NodeView>();
         private readonly Dictionary<BrainGraphEdge, Label> _words = new Dictionary<BrainGraphEdge, Label>();
         private readonly List<EdgeChunk> _chunks = new List<EdgeChunk>();
@@ -50,9 +72,14 @@ namespace Loreman.Dialogues.Editor
         private Vector2 _pan;
         private float _zoom = 1;
         private float _strokeZoom = 1;
-        private bool _textShown = true;
+        private BrainGraphDetail _detail;
+        private bool _dimming;
+        private bool _focus = true;
+        private bool _auto;
         private bool _needsFraming;
         private bool _panning;
+        private bool _pressed;
+        private Vector2 _pressedAt;
         private Vector2 _last;
         private Vector2 _pointer;
         private string _followed = string.Empty;
@@ -60,6 +87,12 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>A state was clicked: its index in the program.</summary>
         public event Action<int> Picked;
+
+        /// <summary>An arrow was clicked: the index of its transition.</summary>
+        public event Action<int> PickedTransition;
+
+        /// <summary>The empty paper was clicked.</summary>
+        public event Action PickedNothing;
 
         /// <summary>The context menu of a state is being made.</summary>
         public Action<int, DropdownMenu> Menu;
@@ -78,21 +111,22 @@ namespace Loreman.Dialogues.Editor
             name = "graph";
             focusable = true;
             style.overflow = Overflow.Hidden;
-            style.backgroundColor = Paper;
+            style.backgroundColor = _theme.Paper;
             style.flexGrow = 1;
             style.flexShrink = 1;
-            style.minHeight = 120;
+            style.minHeight = 80;
             _canvas = Layer(this, "graph-canvas");
             _canvas.style.transformOrigin = new TransformOrigin(0, 0);
             _frames = Layer(_canvas, "graph-frames");
             _lines = Layer(_canvas, "graph-edges");
             _blocks = Layer(_canvas, "graph-blocks");
             _labels = Layer(_canvas, "graph-labels");
+            _tags = Layer(this, "graph-tags"); // over the view, not zoomed
 
             RegisterCallback<PointerDownEvent>(OnPointerDown, TrickleDown.TrickleDown);
             RegisterCallback<PointerMoveEvent>(OnPointerMove);
             RegisterCallback<PointerUpEvent>(OnPointerUp);
-            RegisterCallback<PointerCaptureOutEvent>(_ => _panning = false);
+            RegisterCallback<PointerCaptureOutEvent>(_ => _panning = _pressed = false);
             RegisterCallback<WheelEvent>(OnWheel);
             RegisterCallback<TooltipEvent>(OnTooltip, TrickleDown.TrickleDown);
             RegisterCallback<GeometryChangedEvent>(_ => OnResized());
@@ -120,6 +154,19 @@ namespace Loreman.Dialogues.Editor
 
         public Vector2 Pan => _pan;
 
+        /// <summary>Dim what cannot happen now, and write the words of those arrows only that can.</summary>
+        public bool Focus
+        {
+            get => _focus;
+            set
+            {
+                if (_focus == value) return;
+                _focus = value;
+                Dim();
+                ShowLabels();
+            }
+        }
+
         /// <summary>Keep the states the NPC is doing in view: when it moves to others that are not seen, the canvas goes to them.</summary>
         public bool FollowActive
         {
@@ -129,6 +176,13 @@ namespace Loreman.Dialogues.Editor
                 _follow = value;
                 if (value) Reveal(true);
             }
+        }
+
+        private void Dim()
+        {
+            _dimming = _focus && Model != null && Model.HasActive;
+            foreach (var view in _nodes.Values) view.Dim(_dimming);
+            foreach (var chunk in _chunks) chunk.MarkDirtyRepaint();
         }
 
         private static VisualElement Layer(VisualElement parent, string name)
@@ -155,7 +209,9 @@ namespace Loreman.Dialogues.Editor
             _lines.Clear();
             _blocks.Clear();
             _labels.Clear();
-            _textShown = true;
+            _tags.Clear();
+            _detail = BrainGraphDetail.Full;
+            _dimming = false;
             _followed = string.Empty;
             if (model == null) return;
             Builds++;
@@ -193,11 +249,17 @@ namespace Loreman.Dialogues.Editor
         {
             if (Model == null) return;
             foreach (var pair in _nodes)
-                if (pair.Value.Applied != pair.Key.Version) pair.Value.Apply();
+            {
+                if (pair.Value.Applied == pair.Key.Version) continue;
+                pair.Value.Apply();
+                pair.Value.Dim(_dimming);
+            }
+            if (_dimming != (_focus && Model.HasActive)) Dim();
             foreach (var chunk in _chunks) chunk.Check();
-            foreach (var pair in _words) Paint(pair.Value, pair.Key);
             if (_needsFraming) FrameFirst();
             else Reveal(false);
+            ShowLabels();
+            ShowTags();
             if (Burning()) Animate();
         }
 
@@ -217,58 +279,102 @@ namespace Loreman.Dialogues.Editor
                     if (Model == null || !Model.Fade(Clock())) _animation.Pause();
                     if (Model == null) return;
                     foreach (var chunk in _chunks) chunk.Check();
-                    foreach (var pair in _words) Paint(pair.Value, pair.Key);
+                    ShowLabels();
                 }).Every(50);
             else _animation.Resume();
         }
 
         // ── the words of the arrows ──
 
-        // only what is in view and big enough to read gets an element, once; it stays after that
+        private bool Drawn(BrainGraphEdge edge) => Model.ShowsLabel(edge, _zoom, _focus);
+
+        // only what speaks now, is in view and is big enough to read gets an element, once; it is hidden when it has nothing to say
         private void ShowLabels()
         {
             if (Model == null) return;
-            var show = _zoom >= LabelZoom;
-            _labels.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!show) return;
             var size = ViewSize;
             if (size.x <= 0) return;
             var view = new Rect(-_pan / _zoom, size / _zoom);
             view = new Rect(view.x - 150, view.y - 40, view.width + 300, view.height + 80);
+            // words keep a size that can be read while the canvas is zoomed out
+            var scale = Mathf.Clamp(0.9f / _zoom, 1, 2);
             foreach (var edge in Model.Edges)
             {
-                if (edge.Label.Length == 0 || _words.ContainsKey(edge) || !view.Contains(edge.LabelAt)) continue;
-                // words lie over blocks here and there: clicks and the right button go to what is under them
-                var label = new Label(edge.Label) { name = "edge-" + edge.Transition, enableRichText = false, pickingMode = PickingMode.Ignore };
-                label.style.position = Position.Absolute;
-                label.style.left = edge.LabelAt.x;
-                label.style.top = edge.LabelAt.y;
-                label.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-                label.style.fontSize = 10;
-                label.style.paddingLeft = label.style.paddingRight = 3;
-                label.style.paddingTop = label.style.paddingBottom = 0;
-                label.style.marginLeft = label.style.marginRight = label.style.marginTop = label.style.marginBottom = 0;
-                label.style.backgroundColor = new Color(0.11f, 0.12f, 0.14f, 0.9f);
-                Round(label, 3);
-                _words[edge] = label;
-                _labels.Add(label);
-                Paint(label, edge);
+                var drawn = Drawn(edge);
+                if (!_words.TryGetValue(edge, out var label))
+                {
+                    if (!drawn || !view.Contains(edge.LabelAt)) continue;
+                    // words lie over blocks here and there: clicks and the right button go to what is under them
+                    label = new Label(edge.Label) { name = "edge-" + edge.Transition, enableRichText = false, pickingMode = PickingMode.Ignore };
+                    label.style.position = Position.Absolute;
+                    label.style.left = edge.LabelAt.x;
+                    label.style.top = edge.LabelAt.y;
+                    label.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                    label.style.fontSize = 12;
+                    label.style.paddingLeft = label.style.paddingRight = 4;
+                    label.style.paddingTop = label.style.paddingBottom = 0;
+                    label.style.marginLeft = label.style.marginRight = label.style.marginTop = label.style.marginBottom = 0;
+                    label.style.backgroundColor = _theme.LabelBack;
+                    Round(label, 4);
+                    _words[edge] = label;
+                    _labels.Add(label);
+                }
+                label.style.display = drawn ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!drawn) continue;
+                label.style.scale = new Scale(new Vector3(scale, scale, 1));
+                var colour = ColourOf(edge, _theme);
+                colour.a = 1;
+                label.style.color = colour;
+                Border(label, edge.Selected ? _theme.Ink : colour, edge.Selected ? 2 : 0);
             }
         }
 
-        internal static Color ColourOf(BrainGraphEdge edge)
+        internal static Color ColourOf(BrainGraphEdge edge, BrainGraphTheme theme = null)
         {
-            var colour = edge.Verdict == NpcTransitionVerdict.NotJudged ? Unjudged : BrainMonitorLook.Colour(edge.Verdict);
-            colour.a = edge.Flash > 0 || edge.Current ? 1f : 0.55f;
+            theme = theme ?? BrainGraphTheme.Dark;
+            var colour = edge.Verdict == NpcTransitionVerdict.NotJudged ? theme.Unjudged : BrainMonitorLook.Colour(edge.Verdict) * theme.VerdictShade;
+            colour.a = edge.Flash > 0 || edge.Current || edge.Selected ? 1f : 0.55f;
             return colour;
         }
 
-        private static void Paint(Label label, BrainGraphEdge edge)
+        // ── “here” tags, when the blocks are too small to read ──
+
+        private void ShowTags()
         {
-            var colour = ColourOf(edge);
-            colour.a = Mathf.Max(colour.a, 0.8f); // an arrow that is not checked now is faint, its words are still read
-            if (label.style.color == colour) return;
-            label.style.color = colour;
+            var used = 0;
+            if (Model != null && _zoom < TagZoom)
+            {
+                foreach (var node in Model.Blocks)
+                {
+                    if (node.Mark != BrainGraphMark.Leaf || !node.IsState) continue;
+                    if (used == _tags.childCount) _tags.Add(Tag());
+                    var tag = (Label)_tags[used++];
+                    tag.style.display = DisplayStyle.Flex;
+                    tag.text = node.Title;
+                    var at = _pan + new Vector2(node.Rect.center.x, node.Rect.yMin) * _zoom;
+                    var size = ViewSize;
+                    // one that is out of sight stays at the edge, on the side where the state is
+                    tag.style.left = Mathf.Clamp(at.x, 40, Mathf.Max(40, size.x - 40));
+                    tag.style.top = Mathf.Clamp(at.y - 4, 24, Mathf.Max(24, size.y - 4));
+                    if (used >= 8) break;
+                }
+            }
+            for (var i = used; i < _tags.childCount; i++) _tags[i].style.display = DisplayStyle.None;
+        }
+
+        private Label Tag()
+        {
+            var tag = new Label { name = "here", enableRichText = false, pickingMode = PickingMode.Ignore };
+            tag.style.position = Position.Absolute;
+            tag.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
+            tag.style.fontSize = 13;
+            tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+            tag.style.color = _theme.Ink;
+            tag.style.backgroundColor = _theme.LeafFill;
+            tag.style.paddingLeft = tag.style.paddingRight = 6;
+            Border(tag, _theme.LeafLine, 2);
+            Round(tag, 5);
+            return tag;
         }
 
         // ── looking around ──
@@ -285,8 +391,12 @@ namespace Loreman.Dialogues.Editor
 
         private void OnResized()
         {
-            if (_needsFraming) FrameFirst();
-            else ShowLabels();
+            if (_needsFraming || _auto) FrameFirst();
+            else
+            {
+                ShowLabels();
+                ShowTags();
+            }
         }
 
         public void SetView(Vector2 pan, float zoom)
@@ -294,6 +404,7 @@ namespace Loreman.Dialogues.Editor
             _zoom = Mathf.Clamp(zoom, MinZoom, MaxZoom);
             _pan = pan;
             _needsFraming = false;
+            _auto = false;
             Transform();
         }
 
@@ -313,28 +424,91 @@ namespace Loreman.Dialogues.Editor
             SetView((size - Model.Size * zoom) * 0.5f, zoom);
         }
 
-        // the first look: everything, unless the brain is so big that nothing of it could be read; then what the NPC is doing
+        // down to this the blocks and the words of the arrows are read without strain
+        private const float ReadableZoom = 0.6f;
+
+        // the first look: the whole brain when it can be read that way, else what the NPC does and where it can go. It is done again when the view changes size, until the person moves it
         private void FrameFirst()
         {
             var size = ViewSize;
             if (Model == null || size.x <= 0 || size.y <= 0) return;
-            if (Mathf.Min(size.x / Model.Size.x, size.y / Model.Size.y) >= 0.55f) FrameAll();
-            else
-            {
-                var area = Model.ActiveArea();
-                if (!area.HasValue && Model.Starts.Count > 0) area = Model.Node(Model.Starts[0].State)?.Rect;
-                Centre(area ?? new Rect(0, 0, size.x, size.y), 0.75f);
-            }
+            if (Mathf.Min(size.x / Model.Size.x, size.y / Model.Size.y) >= ReadableZoom) FrameAll();
+            else FrameCurrent();
+            _auto = true;
             _followed = Model.ActiveSignature;
         }
 
+        /// <summary>What the NPC does, with what it put aside and where it can go as far as that fits, at a size that can be read.</summary>
+        public void FrameCurrent()
+        {
+            var size = ViewSize;
+            if (Model == null || size.x <= 0 || size.y <= 0) return;
+            var areas = Model.AreasOfInterest();
+            foreach (var area in areas)
+            {
+                if (Fit(area, size) < ReadableZoom) continue;
+                // not closer than this: what is around the state is part of the answer
+                Look(area, Mathf.Min(0.85f, Fit(area, size)));
+                return;
+            }
+            if (areas.Count > 0) Look(areas[areas.Count - 1], Mathf.Clamp(Fit(areas[areas.Count - 1], size), 0.5f, 0.85f));
+            else if (Model.Starts.Count > 0 && Model.Node(Model.Starts[0].State) is BrainGraphNode start) Look(start.Rect, 0.85f);
+            else FrameAll();
+        }
+
+        // an area in the middle, but without showing emptiness beside the brain while there is more of it on the other side
+        private void Look(Rect area, float zoom)
+        {
+            var size = ViewSize;
+            var pan = size * 0.5f - area.center * zoom;
+            for (var axis = 0; axis < 2; axis++)
+            {
+                var whole = Model.Size[axis] * zoom;
+                pan[axis] = whole <= size[axis] ? (size[axis] - whole) * 0.5f : Mathf.Clamp(pan[axis], size[axis] - whole, 0);
+            }
+            SetView(pan, zoom);
+        }
+
+        private static float Fit(Rect area, Vector2 size) => Mathf.Min(size.x / (area.width + 80), size.y / (area.height + 80));
+
         /// <summary>Puts a part of the canvas in the middle of the view.</summary>
-        public void Centre(Rect area, float zoom)
+        /// <param name="atLeast">The zoom does not go below this to fit the area in.</param>
+        public void Centre(Rect area, float zoom, float atLeast = MinZoom)
         {
             var size = ViewSize;
             if (size.x <= 0 || size.y <= 0) return;
-            zoom = Mathf.Min(zoom, Mathf.Max(MinZoom, Mathf.Min(size.x / (area.width + 80), size.y / (area.height + 80))));
+            zoom = Mathf.Min(zoom, Mathf.Max(atLeast, Fit(area, size)));
             SetView(size * 0.5f - area.center * zoom, zoom);
+        }
+
+        private bool Sees(Rect area)
+        {
+            var seen = new Rect(-_pan / _zoom, ViewSize / _zoom);
+            return _zoom >= 0.45f && seen.Contains(area.min) && seen.Contains(area.max);
+        }
+
+        /// <summary>Brings a state into view, unless it is seen already.</summary>
+        public void RevealState(BrainGraphNode node)
+        {
+            if (node == null || ViewSize.x <= 0) return;
+            var area = node.Kind == BrainGraphNodeKind.Frame ? new Rect(node.Rect.position, new Vector2(node.Rect.width, BrainGraphModel.FrameHeader)) : node.Rect;
+            if (!Sees(area)) Centre(area, Mathf.Max(_zoom, 0.8f));
+        }
+
+        /// <summary>Brings an arrow into view, unless both of its ends are seen already.</summary>
+        public void Reveal(BrainGraphEdge edge)
+        {
+            if (Model == null || edge == null || ViewSize.x <= 0) return;
+            var area = Model.AreaOf(edge);
+            if (!Sees(area)) Centre(area, Mathf.Max(_zoom, 0.8f));
+        }
+
+        /// <summary>Brings what the NPC does into view, unless it is seen already.</summary>
+        public void RevealActive()
+        {
+            var area = Model?.ActiveArea();
+            if (!area.HasValue || ViewSize.x <= 0 || _needsFraming) return;
+            if (!Sees(area.Value)) FrameCurrent();
         }
 
         private void Reveal(bool always)
@@ -342,24 +516,20 @@ namespace Loreman.Dialogues.Editor
             if (Model == null || !_follow) return;
             if (!always && Model.ActiveSignature == _followed) return;
             var area = Model.ActiveArea();
-            var size = ViewSize;
-            if (!area.HasValue || size.x <= 0) return;
+            if (!area.HasValue || ViewSize.x <= 0) return;
             _followed = Model.ActiveSignature;
-            var seen = new Rect(-_pan / _zoom, size / _zoom);
-            var a = area.Value;
-            if (_zoom >= 0.45f && seen.Contains(a.min) && seen.Contains(a.max)) return;
-            Centre(a, Mathf.Max(_zoom, 0.75f));
+            if (!Sees(area.Value)) FrameCurrent();
         }
 
         private void Transform()
         {
             _canvas.style.translate = new Translate(_pan.x, _pan.y);
             _canvas.style.scale = new Scale(new Vector3(_zoom, _zoom, 1));
-            var text = _zoom >= TextZoom;
-            if (text != _textShown)
+            var detail = BrainGraphModel.DetailAt(_zoom);
+            if (detail != _detail)
             {
-                _textShown = text;
-                foreach (var view in _nodes.Values) view.ShowText(text);
+                _detail = detail;
+                foreach (var view in _nodes.Values) view.Show(detail);
             }
             // arrows stay visible when zoomed far out: they are drawn thicker then
             var strokes = _zoom >= 0.75f ? 1f : _zoom >= 0.4f ? 0.5f : _zoom >= 0.2f ? 0.25f : 0.12f;
@@ -369,12 +539,30 @@ namespace Loreman.Dialogues.Editor
                 foreach (var chunk in _chunks) chunk.MarkDirtyRepaint();
             }
             ShowLabels();
+            ShowTags();
         }
 
         private void OnPointerDown(PointerDownEvent e)
         {
-            if (e.button != 2 && !(e.button == 0 && e.altKey)) return;
-            _panning = true;
+            var middle = e.button == 2 || (e.button == 0 && e.altKey);
+            if (!middle)
+            {
+                if (e.button != 0 || Model == null) return;
+                var onPaper = e.target == this;
+                if (!onPaper && !(e.target is NodeView node && node.Node.Kind == BrainGraphNodeKind.Frame)) return;
+                var canvas = ((Vector2)this.WorldToLocal(e.position) - _pan) / _zoom;
+                var edge = Model.LabelUnder(canvas, Drawn) ?? Model.EdgeAt(canvas, 6 / _zoom);
+                if (edge != null)
+                {
+                    PickedTransition?.Invoke(edge.Transition);
+                    e.StopPropagation();
+                    return;
+                }
+                if (!onPaper) return;
+                _pressed = true;
+                _pressedAt = e.position;
+            }
+            _panning = middle;
             _last = e.position;
             this.CapturePointer(e.pointerId);
             e.StopPropagation();
@@ -383,6 +571,7 @@ namespace Loreman.Dialogues.Editor
         private void OnPointerMove(PointerMoveEvent e)
         {
             _pointer = e.position;
+            if (_pressed && !_panning && ((Vector2)e.position - _pressedAt).sqrMagnitude > 16) _panning = true;
             if (!_panning) return;
             var delta = (Vector2)e.position - _last;
             _last = e.position;
@@ -392,9 +581,11 @@ namespace Loreman.Dialogues.Editor
 
         private void OnPointerUp(PointerUpEvent e)
         {
-            if (!_panning) return;
-            _panning = false;
+            if (!_panning && !_pressed) return;
+            var click = _pressed && !_panning;
+            _panning = _pressed = false;
             this.ReleasePointer(e.pointerId);
+            if (click) PickedNothing?.Invoke();
             e.StopPropagation();
         }
 
@@ -424,7 +615,7 @@ namespace Loreman.Dialogues.Editor
         {
             if (Model == null || Describe == null) return null;
             var canvas = (point - _pan) / _zoom;
-            var edge = _zoom >= LabelZoom ? Model.LabelUnder(canvas) : null;
+            var edge = Model.LabelUnder(canvas, Drawn);
             if (edge == null && (target == this || (target is NodeView view && view.Node.Kind == BrainGraphNodeKind.Frame))) edge = Model.EdgeAt(canvas, 7 / _zoom);
             return edge == null ? null : Describe(edge);
         }
@@ -443,15 +634,18 @@ namespace Loreman.Dialogues.Editor
         /// <summary>A block, a frame or a marker.</summary>
         internal sealed class NodeView : VisualElement
         {
+            private readonly BrainGraphTheme _theme;
             private readonly Label _title;
             private readonly Label _subtitle;
             private readonly Label _live;
+            private readonly Label _tag;
             private readonly VisualElement _stop;
             private readonly VisualElement _ring;
 
             public NodeView(BrainGraphView owner, BrainGraphNode node)
             {
                 Node = node;
+                _theme = owner._theme;
                 name = node.IsState ? "state-" + node.State : node.Kind == BrainGraphNodeKind.AnyState ? "any-" + node.State : "back-" + node.State;
                 style.position = Position.Absolute;
                 style.left = node.Rect.x;
@@ -464,34 +658,48 @@ namespace Loreman.Dialogues.Editor
                 style.justifyContent = frame ? Justify.FlexStart : Justify.Center;
                 style.alignItems = pill ? Align.Center : Align.Stretch;
                 style.paddingLeft = style.paddingRight = 8;
-                style.paddingTop = frame ? 3 : 1;
+                style.paddingTop = 0;
+                style.paddingBottom = 0;
 
-                _title = Text("title", node.Title.Length > 0 ? node.Title : "(unnamed)", node.StateKind == NpcStateKind.Exit ? 12 : 13, node.IsState ? Ink : Dim);
+                _title = Text("title", node.Title.Length > 0 ? node.Title : "(unnamed)", 15, node.IsState ? _theme.Ink : _theme.Dim);
                 _title.style.unityFontStyleAndWeight = node.IsState ? FontStyle.Bold : FontStyle.Italic;
                 Add(_title);
                 if (node.IsState && node.StateKind != NpcStateKind.Exit)
                 {
-                    _subtitle = Text("kind", node.Subtitle, 10, Dim);
+                    _subtitle = Text("kind", node.Subtitle, 12, _theme.Dim);
                     Add(_subtitle);
-                    _live = Text("live", string.Empty, 11, LeafLine);
+                    _live = Text("live", string.Empty, 12, _theme.LeafInk);
+                    _live.style.unityFontStyleAndWeight = FontStyle.Bold;
                     Add(_live);
                 }
 
                 _ring = new VisualElement { name = "selected", pickingMode = PickingMode.Ignore };
                 _ring.style.position = Position.Absolute;
-                _ring.style.left = _ring.style.top = _ring.style.right = _ring.style.bottom = -7;
-                Round(_ring, pill ? node.Rect.height * 0.5f + 5 : 12);
-                Border(_ring, Color.white, 2);
+                _ring.style.left = _ring.style.top = _ring.style.right = _ring.style.bottom = -8;
+                Round(_ring, pill ? node.Rect.height * 0.5f + 6 : 13);
+                Border(_ring, _theme.Ink, 2.5f);
                 _ring.style.display = DisplayStyle.None;
                 Add(_ring);
+
+                // a word on the top edge, so that where the NPC is is found without knowing the colours
+                _tag = Text("tag", string.Empty, 11, _theme.Paper);
+                _tag.style.position = Position.Absolute;
+                _tag.style.top = -10;
+                _tag.style.right = 10;
+                _tag.style.paddingLeft = _tag.style.paddingRight = 6;
+                _tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+                Round(_tag, 6);
+                _tag.style.display = DisplayStyle.None;
+                Add(_tag);
 
                 _stop = new VisualElement { name = "breakpoint-dot", pickingMode = PickingMode.Ignore };
                 // inside the block: arrows and their words come to its left side and corners
                 _stop.style.position = Position.Absolute;
-                _stop.style.right = pill ? 12 : 5;
-                _stop.style.top = pill ? node.Rect.height * 0.5f - 8 : 5;
-                _stop.style.width = _stop.style.height = 13;
+                _stop.style.right = pill ? 12 : 6;
+                _stop.style.top = pill ? node.Rect.height * 0.5f - 8 : 9;
+                _stop.style.width = _stop.style.height = 14;
                 _stop.style.backgroundColor = BreakpointColour;
+                Border(_stop, Color.white, 1.5f);
                 Round(_stop, 7);
                 _stop.style.display = DisplayStyle.None;
                 Add(_stop);
@@ -507,10 +715,10 @@ namespace Loreman.Dialogues.Editor
                         owner.Menu?.Invoke(node.State, e.menu);
                         e.StopPropagation();
                     }));
-                    tooltip = owner.Model.Program.State(node.State).Path + "\n" + node.Subtitle;
+                    tooltip = owner.Model.Program.State(node.State).Path + "\n" + node.Subtitle + "\nClick: why is it (not) there. Right click: breakpoint, go there.";
                 }
                 else tooltip = node.Kind == BrainGraphNodeKind.AnyState
-                    ? "Transitions checked as long as the level is active, whatever state of it is."
+                    ? "Arrows checked as long as the level is active, whatever state of it is."
                     : "“Back”: what an interrupt put aside goes on.";
                 Apply();
             }
@@ -534,39 +742,50 @@ namespace Loreman.Dialogues.Editor
                 return label;
             }
 
-            public void ShowText(bool shown)
+            /// <summary>Writes as much as the zoom lets read.</summary>
+            public void Show(BrainGraphDetail detail)
             {
-                var visibility = shown ? Visibility.Visible : Visibility.Hidden;
-                _title.style.visibility = visibility;
-                if (_subtitle != null) _subtitle.style.visibility = visibility;
-                if (_live != null) _live.style.visibility = visibility;
+                var frame = Node.Kind == BrainGraphNodeKind.Frame;
+                var close = detail == BrainGraphDetail.Full || detail == BrainGraphDetail.Compact;
+                _title.style.visibility = detail == BrainGraphDetail.Shapes ? Visibility.Hidden : Visibility.Visible;
+                _title.style.fontSize = detail == BrainGraphDetail.Full ? 15 : detail == BrainGraphDetail.Compact ? 20 : frame ? 28 : 26;
+                if (_subtitle != null) _subtitle.style.display = detail == BrainGraphDetail.Full ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_live != null)
+                {
+                    _live.style.fontSize = detail == BrainGraphDetail.Compact ? 16 : 12;
+                    _live.style.visibility = close ? Visibility.Visible : Visibility.Hidden;
+                }
+                _tag.style.visibility = close ? Visibility.Visible : Visibility.Hidden;
+                _tag.style.fontSize = detail == BrainGraphDetail.Compact ? 15 : 11;
             }
+
+            public void Dim(bool dimming) => style.opacity = dimming && !Node.Relevant ? 0.45f : 1f;
 
             public void Apply()
             {
                 Applied = Node.Version;
                 var frame = Node.Kind == BrainGraphNodeKind.Frame;
-                var line = Line;
-                var fill = Block;
+                var line = _theme.Line;
+                var fill = _theme.Block;
                 var width = 1.5f;
-                if (Node.IsState && Node.StateKind == NpcStateKind.Exit) line = Node.ExitFails ? ExitBad : ExitGood;
-                if (frame) fill = new Color(1, 1, 1, 0.035f);
-                if (!Node.IsState) fill = Paper;
+                if (Node.IsState && Node.StateKind == NpcStateKind.Exit) line = Node.ExitFails ? _theme.ExitBad : _theme.ExitGood;
+                if (frame) fill = _theme.FrameFill;
+                if (!Node.IsState) fill = _theme.Paper;
                 switch (Node.Mark)
                 {
                     case BrainGraphMark.Leaf:
-                        line = LeafLine;
-                        fill = frame ? new Color(0.31f, 0.62f, 0.9f, 0.1f) : LeafFill;
+                        line = _theme.LeafLine;
+                        fill = frame ? Faint(_theme.ActiveLine, 0.1f) : _theme.LeafFill;
                         width = 4;
                         break;
                     case BrainGraphMark.Active:
-                        line = ActiveLine;
-                        fill = frame ? new Color(0.31f, 0.62f, 0.9f, 0.09f) : Node.IsState ? ActiveFill : Paper;
+                        line = _theme.ActiveLine;
+                        fill = frame ? Faint(_theme.ActiveLine, 0.09f) : Node.IsState ? _theme.ActiveFill : _theme.Paper;
                         width = Node.IsState ? 2.5f : 1.5f;
                         break;
                     case BrainGraphMark.Suspended:
-                        line = AsideLine;
-                        fill = frame ? new Color(0.88f, 0.66f, 0.24f, 0.08f) : Node.IsState ? AsideFill : Paper;
+                        line = _theme.AsideLine;
+                        fill = frame ? Faint(_theme.AsideLine, 0.08f) : Node.IsState ? _theme.AsideFill : _theme.Paper;
                         width = Node.IsState ? 2.5f : 1.5f;
                         break;
                 }
@@ -575,11 +794,22 @@ namespace Loreman.Dialogues.Editor
                 if (_live != null)
                 {
                     _live.text = Node.Live;
-                    _live.style.color = Node.Mark == BrainGraphMark.Suspended ? AsideLine : LeafLine;
+                    _live.style.color = Node.Mark == BrainGraphMark.Suspended ? _theme.AsideInk : _theme.LeafInk;
                     _live.style.display = Node.Live.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 }
+                var word = Node.IsState && !frame && Node.Mark == BrainGraphMark.Leaf ? "NOW"
+                    : Node.IsState && !frame && Node.Mark == BrainGraphMark.Suspended ? "PUT ASIDE" : string.Empty;
+                _tag.text = word;
+                _tag.style.backgroundColor = Node.Mark == BrainGraphMark.Suspended ? _theme.AsideLine : _theme.LeafLine;
+                _tag.style.display = word.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 _ring.style.display = Node.Selected ? DisplayStyle.Flex : DisplayStyle.None;
                 _stop.style.display = Node.Breakpoint ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            private static Color Faint(Color colour, float alpha)
+            {
+                colour.a = alpha;
+                return colour;
             }
         }
 
@@ -631,23 +861,24 @@ namespace Loreman.Dialogues.Editor
             {
                 var model = _owner.Model;
                 if (model == null) return;
+                var theme = _owner._theme;
                 var painter = context.painter2D;
                 painter.lineCap = LineCap.Round;
                 var width = Mathf.Clamp(1.7f / _owner._strokeZoom, 1.7f, 10);
 
                 foreach (var start in Starts)
                 {
-                    painter.fillColor = Ink;
+                    painter.fillColor = theme.Dim;
                     painter.BeginPath();
                     painter.Arc(start.From, 5, 0, 360);
                     painter.Fill();
-                    painter.strokeColor = Ink;
+                    painter.strokeColor = theme.Dim;
                     painter.lineWidth = width;
                     painter.BeginPath();
                     painter.MoveTo(start.From);
                     painter.LineTo(start.To);
                     painter.Stroke();
-                    Head(painter, start.To, Vector2.right, Ink, 8);
+                    Head(painter, start.To, Vector2.right, theme.Dim, 8);
                 }
 
                 // what is checked now is drawn over what is not
@@ -655,13 +886,21 @@ namespace Loreman.Dialogues.Editor
                     for (var i = _from; i < _to && i < model.Edges.Count; i++)
                     {
                         var edge = model.Edges[i];
-                        if ((edge.Current || edge.Flash > 0) != (pass == 1)) continue;
-                        var colour = ColourOf(edge);
-                        if (edge.Flash > 0) Curve(painter, edge, new Color(0.65f, 1f, 0.7f, 0.55f * edge.Flash), width + 9 * edge.Flash);
-                        Curve(painter, edge, colour, edge.Current || edge.Flash > 0 ? width * 1.25f : width);
+                        var now = edge.Current || edge.Flash > 0 || edge.Selected;
+                        if (now != (pass == 1)) continue;
+                        var colour = ColourOf(edge, theme);
+                        if (!now && _owner._dimming) colour.a = 0.22f;
+                        if (edge.Selected)
+                        {
+                            var halo = theme.Ink;
+                            halo.a = 0.65f;
+                            Curve(painter, edge, halo, width * 1.4f + 5);
+                        }
+                        if (edge.Flash > 0) Curve(painter, edge, new Color(0.45f, 1f, 0.55f, 0.55f * edge.Flash), width + 9 * edge.Flash);
+                        Curve(painter, edge, colour, now ? width * 1.35f : width);
                         var direction = edge.P3 - edge.P2;
                         if (direction.sqrMagnitude < 0.01f) direction = edge.P3 - edge.P0;
-                        Head(painter, edge.P3, direction.normalized, colour, Mathf.Max(9, width * 3));
+                        Head(painter, edge.P3, direction.normalized, colour, Mathf.Max(now ? 11 : 9, width * 3));
                     }
             }
 

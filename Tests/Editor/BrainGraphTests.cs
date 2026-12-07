@@ -660,14 +660,14 @@ namespace Loreman.Dialogues.Tests
             var menu = new DropdownMenu();
             window.StateMenu(rest, menu);
             window.Refresh();
-            CollectionAssert.AreEqual(new[] { "Set breakpoint", "Set breakpoint for this NPC only", "Enter state", "Show details" },
+            CollectionAssert.AreEqual(new[] { "Why is it (not) there?", "Go to state now", "Set breakpoint", "Set breakpoint for this NPC only" },
                 menu.MenuItems().OfType<DropdownMenuAction>().Select(a => a.name).ToList());
             Assert.AreEqual(rest, window.Model.SelectedState);
             Assert.AreEqual(DisplayStyle.Flex, root.Q("state-panel").style.display.value);
-            StringAssert.Contains("Patrol/Rest", root.Q<Label>("state-title").text);
-            StringAssert.Contains("not active", root.Q<Label>("state-title").text);
+            Assert.AreEqual("Why is it not in Patrol › Rest?", root.Q<Label>("state-title").text);
+            StringAssert.Contains("not active", root.Q<Label>("state-info").text);
             Assert.AreEqual("Patrol/Rest", root.Q<DropdownField>("enter-state").value);
-            Assert.AreEqual(2, root.Q("state-rows").childCount, "a header and the way back to Walk");
+            Assert.AreEqual(2, root.Q("state-rows").childCount, "a header and the way there from Walk");
 
             window.Model.ToggleBreakpoint(false);
             window.Refresh();

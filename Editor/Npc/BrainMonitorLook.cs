@@ -6,28 +6,32 @@ namespace Loreman.Dialogues.Editor
     /// <summary>The colours and short words the Brain Monitor puts on what a transition answered and what a state is doing. Kept apart from the window so that every answer is known to have both.</summary>
     internal static class BrainMonitorLook
     {
+        // the colours of the six things an answer can mean to somebody who waits for it (the badges of the window are tinted the same)
+        public static readonly Color Taken = new Color32(0x6f, 0xd1, 0x7a, 0xff);
+        public static readonly Color Ready = new Color32(0x5a, 0xb0, 0xff, 0xff);
+        public static readonly Color Waiting = new Color32(0xc9, 0xcd, 0xd4, 0xff);
+        public static readonly Color False = new Color32(0xf0, 0xa0, 0x4a, 0xff);
+        public static readonly Color Blocked = new Color32(0xff, 0x6b, 0x6b, 0xff);
+        public static readonly Color Idle = new Color32(0x80, 0x86, 0x92, 0xff);
+
         public static Color Colour(NpcTransitionVerdict verdict)
         {
             switch (verdict)
             {
-                case NpcTransitionVerdict.Fired: return new Color32(0x6f, 0xd1, 0x7a, 0xff);
-                case NpcTransitionVerdict.ConditionFalse: return new Color32(0xa6, 0xb0, 0xc0, 0xff);
-                case NpcTransitionVerdict.ConditionUnavailable: return new Color32(0xc9, 0x9c, 0xe0, 0xff);
+                case NpcTransitionVerdict.Fired: return Taken;
+                case NpcTransitionVerdict.KeepsState:
+                case NpcTransitionVerdict.OverBudget: return Ready;
                 case NpcTransitionVerdict.NoEvent:
-                case NpcTransitionVerdict.EventNotMatched: return new Color32(0xc9, 0xcd, 0xd4, 0xff);
-                case NpcTransitionVerdict.BlockedByCooldown: return new Color32(0xf0, 0xb0, 0x5a, 0xff);
-                case NpcTransitionVerdict.BlockedByMaxFires: return new Color32(0xf0, 0x90, 0x5a, 0xff);
-                case NpcTransitionVerdict.BlockedByUninterruptible: return new Color32(0xff, 0x6b, 0x6b, 0xff);
-                case NpcTransitionVerdict.OverBudget: return new Color32(0xe8, 0xd3, 0x5a, 0xff);
-                case NpcTransitionVerdict.AlreadyThere:
+                case NpcTransitionVerdict.EventNotMatched: return Waiting;
+                case NpcTransitionVerdict.ConditionFalse:
+                case NpcTransitionVerdict.FinishNotMatched: return False;
+                case NpcTransitionVerdict.ConditionUnavailable:
+                case NpcTransitionVerdict.BlockedByCooldown:
+                case NpcTransitionVerdict.BlockedByMaxFires:
+                case NpcTransitionVerdict.BlockedByUninterruptible:
                 case NpcTransitionVerdict.InterruptBlocked:
-                case NpcTransitionVerdict.StackFull: return new Color32(0xf0, 0x8a, 0x8a, 0xff);
-                case NpcTransitionVerdict.KeepsState: return new Color32(0x5a, 0xb0, 0xff, 0xff);
-                case NpcTransitionVerdict.Outranked:
-                case NpcTransitionVerdict.FinishNotMatched: return new Color32(0x9a, 0x9f, 0xa8, 0xff);
-                case NpcTransitionVerdict.Halted: return new Color32(0x80, 0x80, 0x80, 0xff);
-                case NpcTransitionVerdict.Suspended: return new Color32(0x70, 0x78, 0x88, 0xff);
-                default: return new Color32(0x55, 0x58, 0x5e, 0xff);
+                case NpcTransitionVerdict.StackFull: return Blocked;
+                default: return Idle;
             }
         }
 

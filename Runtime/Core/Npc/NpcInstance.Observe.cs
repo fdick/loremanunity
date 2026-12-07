@@ -220,6 +220,22 @@ namespace Loreman.Npc
 
         internal void NoteBreakpoint(int state) => RecordHistory(NpcHistoryKind.Breakpoint, -1, state);
 
+        // ── how it is, at a glance (for the list of a tool; allocates nothing) ──
+
+        /// <summary>A transition of the last tick would have fired but the budget of transitions was spent.</summary>
+        internal bool SpentTransitionBudget => _overBudget;
+
+        /// <summary>An active state has finished with a failure and nothing has taken the NPC out of it.</summary>
+        internal bool HasFailedState() => !IsRemoved && _started && FailedBelow(0);
+
+        private bool FailedBelow(int frame)
+        {
+            var parallel = Program.States[_frames[frame].State].Kind == NpcStateKind.Parallel;
+            for (var c = _frames[frame].Child; c >= 0; c = parallel ? _frames[c].Next : -1)
+                if ((_frames[c].Finished && _frames[c].Status == NpcStatus.Failure) || FailedBelow(c)) return true;
+            return false;
+        }
+
         // ── acting from outside ──
 
         internal NpcSetResult SetFromOutside(int index, NpcValue value)
@@ -548,6 +564,7 @@ namespace Loreman.Npc
             {
                 info.ConditionHolds = r.Condition == 1;
                 info.ConditionResult = ConditionText(t, true) + "  =>  " + (r.Condition == 1 ? "true" : r.Condition == 2 ? "false (cannot be worked out)" : "false");
+                info.ConditionParts = ConditionPartsOf(t);
             }
             info.Reason = ReasonOf(t, r);
             return info;
@@ -686,6 +703,55 @@ namespace Loreman.Npc
                 }
             }
             return stack.Count == 0 ? string.Empty : stack[stack.Count - 1];
+        }
+
+        // the leaves of a condition one by one, for a tool that says which of them said no
+        private IReadOnlyList<NpcConditionPartInfo> ConditionPartsOf(BrainTransition t)
+        {
+            var rec = _rec;
+            var parts = new List<NpcConditionPartInfo>();
+            for (var i = t.Condition.Start; i < t.Condition.End; i++)
+            {
+                var op = Program.Conditions[i];
+                if (op.Kind == NpcConditionKind.Not || op.Kind == NpcConditionKind.All || op.Kind == NpcConditionKind.Any) continue;
+                var leaf = rec == null ? default : rec.Leaves[i];
+                var values = new List<string>(2);
+                if (leaf.HasValues)
+                {
+                    switch (op.Kind)
+                    {
+                        case NpcConditionKind.Compare:
+                            Looked(values, op.A, t, leaf.A);
+                            Looked(values, op.B, t, leaf.B);
+                            break;
+                        case NpcConditionKind.TimeInState:
+                            values.Add("time in state = " + Show(leaf.A) + " s");
+                            break;
+                        case NpcConditionKind.Quest:
+                            values.Add("now " + (QuestState)leaf.A.AsInt);
+                            break;
+                        case NpcConditionKind.Chain:
+                            values.Add("now " + (QuestChainState)leaf.A.AsInt);
+                            break;
+                        case NpcConditionKind.ItemCount:
+                            values.Add("count = " + Show(leaf.A));
+                            break;
+                        case NpcConditionKind.Chance:
+                            values.Add("rolled " + Show(leaf.A));
+                            break;
+                        case NpcConditionKind.Query:
+                            values.Add(Program.Queries[op.Value].Name + " = " + Show(leaf.A));
+                            break;
+                    }
+                }
+                parts.Add(new NpcConditionPartInfo { Text = LeafText(op, t, default, false), Values = string.Join(", ", values), Result = leaf.Known ? leaf.Result : (bool?)null });
+            }
+            return parts;
+        }
+
+        private void Looked(List<string> into, NpcOperand side, BrainTransition t, in NpcValue value)
+        {
+            if (side.Kind == NpcOperandKind.Variable || side.Kind == NpcOperandKind.EventField) into.Add(Side(side, t, false, default) + " = " + Show(value));
         }
 
         private string LeafText(in NpcConditionOp op, BrainTransition t, in LeafRecord leaf, bool values)

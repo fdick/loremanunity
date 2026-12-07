@@ -33,6 +33,22 @@ namespace Loreman.Dialogues.Editor
         Suspended,
     }
 
+    /// <summary>How much of the words of a block is drawn at a zoom: the farther out, the less, so that what is left can be read.</summary>
+    internal enum BrainGraphDetail : byte
+    {
+        /// <summary>Name, action and the line of what it does now.</summary>
+        Full,
+
+        /// <summary>Name (bigger) and the line of what it does now.</summary>
+        Compact,
+
+        /// <summary>The name only, as big as the block allows.</summary>
+        Names,
+
+        /// <summary>No words: the shape and colour. What the NPC does is named by a tag over the view.</summary>
+        Shapes,
+    }
+
     internal sealed class BrainGraphNode
     {
         public BrainGraphNodeKind Kind;
@@ -61,6 +77,9 @@ namespace Loreman.Dialogues.Editor
         public NpcFrameStatus Status;
         public bool Breakpoint;
         public bool Selected;
+
+        /// <summary>The NPC is in it, put it aside, can go to it from where it is, or the person picked it: what the focus does not dim.</summary>
+        public bool Relevant;
 
         /// <summary>Goes up when something of it that is drawn changed.</summary>
         public int Version;
@@ -91,6 +110,9 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The state it is checked in is active.</summary>
         public bool Current;
+
+        /// <summary>The person picked this arrow.</summary>
+        public bool Selected;
 
         /// <summary>1 right after the NPC took it, going down to 0.</summary>
         public float Flash;
@@ -187,6 +209,22 @@ namespace Loreman.Dialogues.Editor
         public int PlacedLevels { get; private set; }
 
         public int ArrangedLevels { get; private set; }
+
+        /// <summary>The NPC is in some state, so there is something to focus on.</summary>
+        public bool HasActive => ActiveSignature.Length > 0;
+
+        /// <summary>The detail the blocks are drawn with at a zoom.</summary>
+        public static BrainGraphDetail DetailAt(float zoom) =>
+            zoom >= 0.72f ? BrainGraphDetail.Full : zoom >= 0.48f ? BrainGraphDetail.Compact : zoom >= 0.24f ? BrainGraphDetail.Names : BrainGraphDetail.Shapes;
+
+        /// <summary>Whether the words of an arrow are drawn. With focus (and an NPC that is somewhere) only the arrows that can fire now, one just taken and the picked one speak; the others say theirs when hovered.</summary>
+        public bool ShowsLabel(BrainGraphEdge edge, float zoom, bool focus)
+        {
+            if (edge.Label.Length == 0) return false;
+            if (edge.Selected) return zoom >= 0.24f;
+            if (!focus || !HasActive) return zoom >= 0.5f;
+            return zoom >= 0.4f && (edge.Current || edge.Flash > 0);
+        }
 
         /// <summary>Changes when the NPC is in other states than before.</summary>
         public string ActiveSignature { get; private set; } = string.Empty;
@@ -603,7 +641,7 @@ namespace Loreman.Dialogues.Editor
         }
 
         /// <summary>Roughly how big the words of a label are.</summary>
-        public static Vector2 LabelSize(string label) => new Vector2(label.Length * 6.1f + 10, 15);
+        public static Vector2 LabelSize(string label) => new Vector2(label.Length * 6.6f + 12, 18);
 
         // Words go where they cover the fewest blocks and other words: along the curve, a little above or below it.
         private void PlaceLabels()
@@ -682,6 +720,7 @@ namespace Loreman.Dialogues.Editor
                 edge.Verdict = NpcTransitionVerdict.NotJudged;
                 edge.Current = false;
                 edge.Flash = 0;
+                edge.Selected = false;
                 edge.Version++;
             }
             ActiveSignature = string.Empty;
@@ -693,6 +732,7 @@ namespace Loreman.Dialogues.Editor
             node.Live = string.Empty;
             node.Breakpoint = false;
             node.Selected = false;
+            node.Relevant = false;
             node.Version++;
         }
 
@@ -709,7 +749,8 @@ namespace Loreman.Dialogues.Editor
         /// </summary>
         /// <param name="verdictOf">The last answer of a transition (<see cref="NpcInspector.LastVerdict"/>).</param>
         /// <param name="now">A clock in seconds, for the flash.</param>
-        public void Apply(NpcSnapshot snap, Func<int, NpcTransitionVerdict> verdictOf, Func<int, bool> breakpoint, int selected, double now)
+        /// <param name="selectedTransition">The arrow the person picked; -1 for none.</param>
+        public void Apply(NpcSnapshot snap, Func<int, NpcTransitionVerdict> verdictOf, Func<int, bool> breakpoint, int selected, double now, int selectedTransition = -1)
         {
             if (snap == null || !ReferenceEquals(snap.Program, Program)) return;
             var states = new NodeNow[_states.Length];
@@ -737,12 +778,44 @@ namespace Loreman.Dialogues.Editor
                 var current = owner == BrainGraphMark.Active || owner == BrainGraphMark.Leaf;
                 var left = _flashUntil[edge.Transition] - now;
                 var flash = left <= 0 ? 0f : (float)Math.Min(1, left / FlashSeconds);
-                if (verdict == edge.Verdict && current == edge.Current && Mathf.Approximately(flash, edge.Flash)) continue;
+                var picked = edge.Transition == selectedTransition;
+                if (verdict == edge.Verdict && current == edge.Current && picked == edge.Selected && Mathf.Approximately(flash, edge.Flash)) continue;
                 edge.Verdict = verdict;
                 edge.Current = current;
+                edge.Selected = picked;
                 edge.Flash = flash;
                 edge.Version++;
             }
+            MarkRelevant();
+        }
+
+        private readonly HashSet<BrainGraphNode> _relevant = new HashSet<BrainGraphNode>();
+
+        private void MarkRelevant()
+        {
+            _relevant.Clear();
+            foreach (var edge in _edges)
+            {
+                if (!edge.Current && !edge.Selected) continue;
+                _relevant.Add(edge.To);
+                _relevant.Add(edge.From);
+            }
+            foreach (var node in Blocks) Mark(node);
+            foreach (var node in Frames) Mark(node);
+        }
+
+        private void Mark(BrainGraphNode node)
+        {
+            var relevant = node.Mark != BrainGraphMark.None || node.Selected || _relevant.Contains(node);
+            // what lies inside a state that can be gone to is seen with it
+            for (var s = node.IsState ? Program.State(node.State).Parent : node.State; !relevant && s > 0; s = Program.State(s).Parent)
+            {
+                var around = _states[s];
+                relevant = around.Mark == BrainGraphMark.None && (around.Selected || _relevant.Contains(around));
+            }
+            if (node.Relevant == relevant) return;
+            node.Relevant = relevant;
+            node.Version++;
         }
 
         /// <summary>Lets the flashes fade. True while one is still to be seen.</summary>
@@ -824,16 +897,79 @@ namespace Loreman.Dialogues.Editor
             return area;
         }
 
+        /// <summary>
+        /// What is worth seeing of the NPC now, the most first: what it does with what an interrupt put aside, where its arrows can take it and the “At any time” they start from; less of that;
+        /// down to what it does alone (always with the headers of the frames around). Empty when it is in no state.
+        /// </summary>
+        public List<Rect> AreasOfInterest()
+        {
+            var list = new List<Rect>(4);
+            var area = ActiveArea();
+            if (!area.HasValue) return list;
+            var active = Framed(area.Value);
+            var aside = active;
+            foreach (var node in Blocks)
+                if (node.IsState && node.Mark == BrainGraphMark.Suspended) aside = Union(aside, Framed(node.Rect));
+            var targets = new List<Rect>();
+            foreach (var edge in _edges)
+            {
+                // the “any time” arrows of the brain lead anywhere: they do not say where to look
+                if (!edge.Current || edge.From.Kind == BrainGraphNodeKind.AnyState) continue;
+                targets.Add(edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(CardWidth, CardHeight)) : edge.To.Rect);
+            }
+            var all = aside;
+            var next = active;
+            foreach (var target in targets)
+            {
+                all = Union(all, target);
+                next = Union(next, target);
+            }
+            var any = all;
+            foreach (var edge in _edges)
+                if (edge.Current && edge.From.Kind == BrainGraphNodeKind.AnyState) any = Union(Union(any, edge.From.Rect), edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(CardWidth, CardHeight)) : edge.To.Rect);
+            list.Add(any);
+            list.Add(all);
+            list.Add(aside);
+            list.Add(next);
+            list.Add(active);
+            return list;
+        }
+
+        // a state with the top left corners of the frames it is in: their names say where it is
+        private Rect Framed(Rect rect)
+        {
+            var all = rect;
+            foreach (var frame in Frames)
+                if (frame.Rect.Contains(rect.center) && frame.Mark != BrainGraphMark.None) all = Union(all, new Rect(frame.Rect.position, new Vector2(CardWidth * 0.5f, FrameHeader)));
+            return all;
+        }
+
+        /// <summary>Around both ends of an arrow (a frame counts with its header only).</summary>
+        public Rect AreaOf(BrainGraphEdge edge)
+        {
+            var from = edge.From.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.From.Rect.position, new Vector2(edge.From.Rect.width, FrameHeader)) : edge.From.Rect;
+            var to = edge.To.Kind == BrainGraphNodeKind.Frame ? new Rect(edge.To.Rect.position, new Vector2(edge.To.Rect.width, FrameHeader)) : edge.To.Rect;
+            return Union(from, to);
+        }
+
+        public BrainGraphEdge EdgeOf(int transition)
+        {
+            foreach (var edge in _edges)
+                if (edge.Transition == transition) return edge;
+            return null;
+        }
+
         private static Rect Union(Rect a, Rect b) => Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin), Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
 
         /// <summary>The arrow whose words cover a point of the canvas; null for none.</summary>
-        public BrainGraphEdge LabelUnder(Vector2 point)
+        /// <param name="drawn">Which arrows have their words drawn; null: all.</param>
+        public BrainGraphEdge LabelUnder(Vector2 point, Func<BrainGraphEdge, bool> drawn = null)
         {
             // the last one is drawn on top
             for (var i = _edges.Length - 1; i >= 0; i--)
             {
                 var e = _edges[i];
-                if (e.Label.Length == 0) continue;
+                if (e.Label.Length == 0 || (drawn != null && !drawn(e))) continue;
                 var size = LabelSize(e.Label);
                 if (new Rect(e.LabelAt - size * 0.5f, size).Contains(point)) return e;
             }

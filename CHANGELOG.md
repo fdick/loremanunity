@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.0
+
+- **The Brain Monitor was redesigned around the four questions of somebody whose NPC does not do what they expect.** Nothing it could do is gone.
+  - *What is it doing?* A banner in words (state, what runs and for how long, what an interrupt put aside, what led there, what stops it) replaces the line of ids and numbers; the ids and ticks are small beside the name and in tooltips.
+  - *Why not something else?* A **Why** panel: every arrow that can happen next, in the order the engine checks them, with a badge and a sentence (waiting for an event, the false parts of a condition with the values they looked at, cooldown left, used up, blocked, waiting for the state to finish). Click any state (or pick it under *Ask about*) for *Why is it not in X?*; click an arrow to have it explained.
+  - *What just happened?* A **Recent** strip under the graph; History and Events are tabs.
+  - *How do I poke it?* **Send event**, **Go to state**, **Set a value**, **Breakpoint** under the banner of the NPC (the folded box *Do* is gone); Pause, Step and Record all stay in the toolbar, with icons.
+- **Graph:** bigger text, **NOW** and **PUT ASIDE** tags, **Focus** (dims what cannot happen now, labels only the arrows that can), less text the farther out and a tag where the NPC is, six arrow colours that match the badges (before: eleven), the legend behind **?**, opens on what the NPC does at a readable size, **Follow** is on by default, drag the paper to move, click an arrow.
+- **The list:** search with a hint, filters behind a button with their count, a mark per NPC (*interrupted*, *held*, *failed*, *looping?*). Empty states say what is going on and what to do (with **Enter Play Mode**). Keys: Space, S, F, A, Esc. The panel goes beside, below or into tabs with the size of the window; the memory is grouped by scope.
+- For tools: `NpcTransitionInfo.ConditionParts` (`NpcConditionPartInfo`: the text of a leaf of the condition, what it looked at, what it came to).
+- Measured (Editor, i7-13700KF, once): the program of 1001 states and 990 transitions: the model 5 ms, its elements 144 ms (about 100 ms before), a look 1.3 ms (under 1 ms before).
+- Not tested here: the window by hand in a real editor (mouse, keys, tooltips, right click menu, docking) and Play Mode with a real scene; **the light skin** (the graph has its own light colours, the rest takes the theme of the editor, neither was seen). The pictures that were looked at were drawn offscreen by an editor panel in the dark skin.
+
 ## 0.19.0
 
 - **The Brain Monitor shows the brain as a graph, laid out as it is drawn in Loreman** (view **Graph**, the default; the lists it had are **Details**). States are blocks with their name and action; a composite, a parallel and a sub-brain are frames around their own graphs (what lay right of or below the card in Loreman moves over by as much as the frame is bigger); the start of each level, *At any time* with its arrows and *Back* are drawn. The active states are highlighted (the leaves most, with the time in the state and the status; every branch of a parallel), what an interrupt put aside is amber, a breakpoint is a red dot. Arrows have the colour of what they answered the last time they were judged (faint when their state is not active now), a label (the event, the result, the condition) and a tooltip with the reason and the values of the condition; one just taken flashes. Middle drag or Alt-drag moves, the wheel zooms, **Frame all**, **Follow active**; click a state for its transitions, *Set breakpoint* and *Enter state* (also by right click).
