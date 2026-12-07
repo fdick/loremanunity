@@ -40,7 +40,7 @@ namespace Loreman.Dialogues.Editor
         private const string StylePath = "Packages/com.loreman.unity/Editor/Npc/BrainMonitor.uss";
         private const string AnyProfile = "(any profile)";
         private const string AnyClass = "(any class)";
-        private const string NextChoice = "What can happen next";
+        private const string NextChoice = "Next";
 
         private static readonly NpcTickClass[] Classes = (NpcTickClass[])Enum.GetValues(typeof(NpcTickClass));
 
@@ -53,7 +53,7 @@ namespace Loreman.Dialogues.Editor
         [SerializeField] private bool followSelection = true;
         [SerializeField] private bool showAllBrains;
         [SerializeField] private string sceneSearch = string.Empty;
-        [SerializeField] private List<string> opened = new List<string> { "connections" };
+        [SerializeField] private List<string> unfolded = new List<string>();
         [SerializeField] private bool graphView = true;
         [SerializeField] private bool followNow = true;
         [SerializeField] private bool focusView = true;
@@ -161,6 +161,7 @@ namespace Loreman.Dialogues.Editor
         private VisualElement[] _pages;
         private DropdownField _whyPicker;
         private VisualElement _whyNext;
+        private Label _whyTitle;
         private Label _whySummary;
         private VisualElement _transitionRows;
         private Foldout _pathFold;
@@ -176,7 +177,6 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _interruptRows;
         private VisualElement _statePanel;
         private Label _stateTitle;
-        private Label _stateInfo;
         private Label _stateSummary;
         private Button _graphBreakpoint;
         private Button _graphEnter;
@@ -709,7 +709,7 @@ namespace Loreman.Dialogues.Editor
             line.Add(_nowTitle);
             line.Add(_nowDoing);
             _now.Add(line);
-            _nowNotes = Text("now-notes", "bm-now-notes");
+            _nowNotes = Text("now-notes", "bm-now-notes", "bm-one-line");
             _now.Add(_nowNotes);
             _details.Add(_now);
 
@@ -895,6 +895,8 @@ namespace Loreman.Dialogues.Editor
             Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
             Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under Connections.");
             Line("A small hop is where one line goes over another: they are not joined.");
+            Head("Why");
+            Line("Arrows are listed in the order they are checked: the first ready one wins (one that waits for a state to finish: when it does). Point at a row for the whole reason.");
             Head("Mouse");
             Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Point at a state or an arrow to light up its arrows and dim the rest.");
             Head("Keys");
@@ -1007,7 +1009,9 @@ namespace Loreman.Dialogues.Editor
             Display(_peek, picked);
             if (!picked) return;
             var report = ReportOfPicked(snap);
-            _peekText.text = report.Title + "  " + (report.Rows.Count > 0 && _model.SelectedTransition >= 0 ? report.Rows[0].Sentence : report.Summary);
+            var arrow = _model.SelectedTransition >= 0 && report.Rows.Count > 0 ? report.Rows[0] : null;
+            _peekText.text = arrow != null ? arrow.Title + "  ·  " + arrow.Word + (arrow.Fact.Length > 0 ? ": " + arrow.Fact : string.Empty)
+                : report.Title + (report.Summary.Length > 0 ? "  ·  " + report.Summary : string.Empty);
         }
 
         // ── the panel ──
@@ -1063,10 +1067,9 @@ namespace Loreman.Dialogues.Editor
             page.Add(_whyPicker);
 
             _whyNext = Box("why-next");
-            var title = Text(null, "bm-why-title");
-            title.text = "What can happen next";
-            _whyNext.Add(title);
-            _whySummary = Text("why-summary", "bm-summary", "bm-dim", "bm-small");
+            _whyTitle = Text("why-title", "bm-why-title");
+            _whyNext.Add(_whyTitle);
+            _whySummary = Text("why-summary", "bm-summary");
             _whyNext.Add(_whySummary);
             _transitionRows = Box("transition-rows");
             _whyNext.Add(_transitionRows);
@@ -1088,20 +1091,18 @@ namespace Loreman.Dialogues.Editor
 
             _statePanel = Box("state-panel");
             _stateTitle = Text("state-title", "bm-why-title");
-            _stateInfo = Text("state-info", "bm-summary", "bm-dim", "bm-small");
-            _stateInfo.style.marginBottom = 0;
             _statePanel.Add(_stateTitle);
-            _statePanel.Add(_stateInfo);
             _stateSummary = Text("state-summary", "bm-summary");
             _statePanel.Add(_stateSummary);
             var buttons = Row("bm-actions");
-            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Go there now", tooltip = "Leaves what the NPC is doing and enters this state." };
-            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Set breakpoint", tooltip = "Pause the NPCs the moment this state is entered." };
+            buttons.style.marginBottom = 3;
+            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Go there", tooltip = "Leaves what the NPC is doing and enters this state." };
+            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Breakpoint" };
             var close = new Button(() =>
             {
                 _marked = -1;
                 _model.SelectState(-1);
-            }) { name = "graph-close", text = "Back to “next”", tooltip = "Esc. Back to what can happen next." };
+            }) { name = "graph-close", text = "Back", tooltip = "Esc. Back to what can happen next." };
             buttons.Add(_graphEnter);
             buttons.Add(_graphBreakpoint);
             buttons.Add(close);
@@ -1122,12 +1123,12 @@ namespace Loreman.Dialogues.Editor
 
         private Foldout Section(string key, VisualElement body)
         {
-            var fold = new Foldout { name = "section-" + key, value = opened.Contains(key), style = { marginTop = 6 } };
+            var fold = new Foldout { name = "section-" + key, value = unfolded.Contains(key), style = { marginTop = 6 } };
             fold.RegisterValueChangedCallback(e =>
             {
                 if (e.target != fold) return; // a foldout inside this one
-                if (!e.newValue) opened.Remove(key);
-                else if (!opened.Contains(key)) opened.Add(key);
+                if (!e.newValue) unfolded.Remove(key);
+                else if (!unfolded.Contains(key)) unfolded.Add(key);
             });
             fold.Add(body);
             return fold;
@@ -1374,8 +1375,8 @@ namespace Loreman.Dialogues.Editor
             SetTone(_nowBadge, now.Tone == BrainNowTone.Running ? BrainTone.Ready : now.Tone == BrainNowTone.Waiting ? BrainTone.Waiting : now.Tone == BrainNowTone.Trouble ? BrainTone.Blocked : BrainTone.False);
             _nowTitle.text = now.Title;
             _nowDoing.text = now.Doing;
-            _nowNotes.text = string.Join("\n", now.Notes);
-            _nowNotes.tooltip = _nowNotes.text;
+            _nowNotes.text = string.Join("  ·  ", now.Notes);
+            _nowNotes.tooltip = string.Join("\n", now.Details);
             Display(_nowNotes, now.Notes.Count > 0);
             foreach (var each in (BrainNowTone[])Enum.GetValues(typeof(BrainNowTone)))
                 _now.EnableInClassList("bm-now-" + each.ToString().ToLowerInvariant(), each == now.Tone);
@@ -1495,13 +1496,16 @@ namespace Loreman.Dialogues.Editor
                     var live = frame != null ? "active for " + BrainMonitorLook.Seconds(frame.TimeInState) : node != null && node.Mark == BrainGraphMark.Suspended ? "put aside" : "not active";
                     info = path + "  ·  " + does + "  ·  " + live;
                 }
-                _stateInfo.text = info;
-                Display(_stateInfo, info.Length > 0);
-                _stateSummary.text = report.Summary;
+                // what the state is and does is not the question here: it waits in the tooltip of the heading
+                _stateTitle.tooltip = string.Join("\n", new[] { info, report.Detail }.Where(s => s.Length > 0));
+                ShowLine(_stateSummary, report);
                 var isState = state > 0;
                 Display(_graphEnter, isState);
                 Display(_graphBreakpoint, isState);
-                _graphBreakpoint.text = isState && _model.HasBreakpoint(state) ? "Remove breakpoint" : "Set breakpoint";
+                var stops = isState && _model.HasBreakpoint(state);
+                _graphBreakpoint.text = stops ? "● Breakpoint" : "Breakpoint";
+                _graphBreakpoint.tooltip = stops ? "Remove the breakpoint." : "Set a breakpoint: pause the NPCs the moment this state is entered.";
+                _graphBreakpoint.EnableInClassList("bm-on", stops);
                 Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
                 var graph = _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph : null;
                 var arrows = graph == null ? null : _model.SelectedTransition >= 0 ? graph.EdgeOf(_model.SelectedTransition)?.Link.Edges : graph.Connections(state);
@@ -1510,14 +1514,25 @@ namespace Loreman.Dialogues.Editor
             }
 
             var next = BrainWhy.Next(snap);
-            _whySummary.text = next.Summary;
+            _whyTitle.text = next.Title;
+            _whyTitle.tooltip = next.Detail;
+            Display(_whyTitle, next.Title.Length > 0);
+            ShowLine(_whySummary, next);
             Fill(_transitionRows, next.Rows, MakeWhyRow, BindWhyRow);
-            _pathFold.text = "States it is in (" + snap.Frames.Count + (snap.Leaves.Count > 1 ? ", " + snap.Leaves.Count + " branches" : string.Empty) + ")";
+            _pathFold.text = "Active states (" + snap.Frames.Count + (snap.Leaves.Count > 1 ? ", " + snap.Leaves.Count + " branches" : string.Empty) + ")";
             Fill(_pathRows, snap.Frames, MakePathRow, BindPathRow);
-            _interruptFold.text = "Interrupted, waiting to return (" + snap.InterruptDepth + " of " + NpcLimits.InterruptStack + ")";
+            _interruptFold.text = "Put aside (" + snap.InterruptDepth + "/" + NpcLimits.InterruptStack + ")";
             Display(_interruptFold, snap.InterruptDepth > 0);
             Fill(_interruptRows, snap.Interrupts, MakeInterruptRow, BindInterruptRow);
             ShowConnections(_allFold, _allRows, "All connections", _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph.Edges : null);
+        }
+
+        // the one short line under a heading, when there is one
+        private static void ShowLine(Label line, BrainWhyReport report)
+        {
+            line.text = report.Summary;
+            line.tooltip = report.Detail;
+            Display(line, report.Summary.Length > 0);
         }
 
         // ── the connections ──
@@ -1531,7 +1546,7 @@ namespace Loreman.Dialogues.Editor
             var program = _model.Snapshot.Program;
             for (var i = 0; fold.value && i < edges.Count && i < ConnectionsListed; i++)
                 list.Add(BrainWhy.Connection(program, edges[i], NpcInspector.Transition(_model.Selected, edges[i].Transition, _model.Names)));
-            if (fold.value && edges.Count > ConnectionsListed) list.Add(new BrainConnectionRow { Transition = -1, Text = "… and " + (edges.Count - ConnectionsListed) + " more: pick a state to see its own." });
+            if (fold.value && edges.Count > ConnectionsListed) list.Add(new BrainConnectionRow { Transition = -1, Text = "… " + (edges.Count - ConnectionsListed) + " more" });
             Fill(rows, list, MakeConnectionRow, BindConnectionRow);
         }
 
@@ -1539,7 +1554,7 @@ namespace Loreman.Dialogues.Editor
         {
             var row = Row("bm-line", "bm-link", "bm-connection");
             row.Add(Text("badge", "bm-badge"));
-            var text = Text("words", "bm-wrap", "bm-small");
+            var text = Text("words", "bm-small", "bm-one-line");
             text.style.flexShrink = 1;
             row.Add(text);
             row.RegisterCallback<ClickEvent>(_ =>
@@ -1565,7 +1580,7 @@ namespace Loreman.Dialogues.Editor
             Display(badge, item.Badge.Length > 0);
             row.Q<Label>("words").text = item.Text;
             row.EnableInClassList("bm-picked", item.Transition >= 0 && item.Transition == (_model.SelectedTransition >= 0 ? _model.SelectedTransition : _marked));
-            row.tooltip = item.Transition < 0 ? string.Empty : "Click to light up this arrow in the graph.";
+            row.tooltip = item.Transition < 0 ? "Pick a state to see its own." : item.Text + "\nClick: light it up in the graph.";
         }
 
         private VisualElement MakeWhyRow()
@@ -1573,15 +1588,15 @@ namespace Loreman.Dialogues.Editor
             var row = new VisualElement();
             var header = Text("header", "bm-card-header");
             row.Add(header);
-            var top = Row();
+            var top = Row("bm-arrow");
             top.name = "top";
-            top.style.flexWrap = Wrap.Wrap;
             top.Add(Text("verdict", "bm-badge"));
-            top.Add(Text("target", "bm-bold", "bm-wrap"));
-            top.Add(Text("when", "bm-dim", "bm-small", "bm-wrap"));
+            // the fact follows the arrow, and goes under it where there is no room
+            var words = Box("arrow-words", "bm-arrow-words");
+            words.Add(Text("target", "bm-bold", "bm-wrap"));
+            words.Add(Text("fact", "bm-wrap", "bm-fact"));
+            top.Add(words);
             row.Add(top);
-            row.Add(Text("reason", "bm-wrap"));
-            row.Add(Text("detail", "bm-wrap", "bm-dim", "bm-small"));
             row.RegisterCallback<ClickEvent>(_ =>
             {
                 if (!(row.userData is BrainWhyRow item) || item.IsHeader) return;
@@ -1597,11 +1612,9 @@ namespace Loreman.Dialogues.Editor
             var header = row.Q<Label>("header");
             Display(header, item.IsHeader);
             Display(row.Q("top"), !item.IsHeader);
-            Display(row.Q<Label>("reason"), !item.IsHeader);
-            Display(row.Q<Label>("detail"), !item.IsHeader && item.Detail.Length > 0);
             row.EnableInClassList("bm-card", !item.IsHeader);
             row.EnableInClassList("bm-picked", !item.IsHeader && item.Transition == _marked);
-            row.tooltip = item.IsHeader ? string.Empty : "Click to light up this arrow in the graph.";
+            row.tooltip = item.IsHeader ? item.Detail : item.Detail + "\nClick: light it up in the graph.";
             if (item.IsHeader)
             {
                 header.text = item.Title;
@@ -1611,11 +1624,9 @@ namespace Loreman.Dialogues.Editor
             badge.text = item.Word;
             SetTone(badge, item.Tone);
             row.Q<Label>("target").text = item.Title;
-            var when = row.Q<Label>("when");
-            when.text = item.When;
-            when.style.marginLeft = 4;
-            row.Q<Label>("reason").text = item.Sentence;
-            row.Q<Label>("detail").text = item.Detail;
+            var fact = row.Q<Label>("fact");
+            fact.text = item.Fact;
+            Display(fact, item.Fact.Length > 0);
         }
 
         private VisualElement MakePathRow()

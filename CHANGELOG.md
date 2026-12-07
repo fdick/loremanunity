@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.1
+
+- **The *Why* panel of the Brain Monitor says facts, not sentences.** One heading (*Not in Sleep*, *From Chat*), at most one short line when something other than the arrows is in the way (*Work is put aside; returns on Back*), and one row per arrow: badge, target, and only what the badge does not say (*hour >= 22 (now 14)*, *waits PlayerTalks*, *3.0 s left*, *Rest can't be interrupted*, *after success*).
+  - Of a condition only the parts that make it false are shown, with the value they saw (an *OR* names each way, a *NOT* is kept).
+  - The full sentences, the rules of the engine behind them, the parts of the condition, the flags and what the picked state does are in the **tooltips**; the order the arrows are checked in is also in the **?** legend.
+  - Gone: the repeated path line under the heading and the headings *From where it is now* / *From other states*. Buttons are **Go there**, **Breakpoint**, **Back**. **Connections** is closed until opened, one line per arrow.
+- The banner is two lines at most; the texts of the empty states are shorter.
+- Not tested here: tooltips and clicks by hand in a real editor, Play Mode with a real scene, the light skin. The pictures that were looked at were drawn offscreen by an editor panel in the dark skin.
+
 ## 0.22.0
 
 - **The arrows of the Brain Monitor's graph were laid out anew, so that each can be followed and each label is unambiguous.**

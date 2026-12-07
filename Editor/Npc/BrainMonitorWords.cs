@@ -31,8 +31,17 @@ namespace Loreman.Dialogues.Editor
 
         public BrainNowTone Tone;
 
-        /// <summary>What is worth knowing besides, one sentence each, the most urgent first.</summary>
+        /// <summary>What is worth knowing besides, a few words each, the most urgent first: they share one line.</summary>
         public readonly List<string> Notes = new List<string>();
+
+        /// <summary>The same as sentences, for the tooltip of that line.</summary>
+        public readonly List<string> Details = new List<string>();
+
+        private void Note(string few, string sentence)
+        {
+            Notes.Add(few);
+            Details.Add(sentence);
+        }
 
         public static BrainNow Of(NpcSnapshot snap)
         {
@@ -40,7 +49,7 @@ namespace Loreman.Dialogues.Editor
             if (!snap.Started)
             {
                 now.Title = "Not started yet";
-                now.Doing = "It enters its first state on its first tick.";
+                now.Doing = "begins on its first tick";
                 now.Badge = "Waiting";
                 now.Tone = BrainNowTone.Waiting;
             }
@@ -70,20 +79,20 @@ namespace Loreman.Dialogues.Editor
             {
                 now.Badge = "Paused";
                 now.Tone = BrainNowTone.Paused;
-                now.Notes.Add("The world is paused. Step lets it think once, Resume lets it run.");
+                now.Note("World paused: Step or Resume", "The world is paused. Step lets it think once, Resume lets it run.");
             }
             if (snap.InstancePaused)
             {
                 now.Badge = "Held";
                 now.Tone = BrainNowTone.Paused;
-                now.Notes.Add("A tool holds this NPC: it does not tick (NpcInstance.Paused).");
+                now.Note("Held by a tool: no ticks", "A tool holds this NPC: it does not tick (NpcInstance.Paused).");
             }
-            if (!snap.Observed) now.Notes.Add("Reasons are not recorded yet: they appear after its next tick.");
+            if (!snap.Observed) now.Note("Reasons appear after the next tick", "Reasons are not recorded yet: they appear after its next tick.");
             if (snap.OverBudget)
             {
                 now.Badge = "Looping?";
                 now.Tone = BrainNowTone.Trouble;
-                now.Notes.Add("The last tick used all " + NpcLimits.TransitionsPerTick + " transitions: look for states that hand over to each other at once.");
+                now.Note("Hit " + NpcLimits.TransitionsPerTick + " transitions in a tick", "The last tick used all " + NpcLimits.TransitionsPerTick + " transitions: look for states that hand over to each other at once.");
             }
             if (snap.Interrupts.Count > 0)
             {
@@ -91,12 +100,14 @@ namespace Loreman.Dialogues.Editor
                 var aside = new List<string>();
                 Leaves(last.Suspended, aside);
                 var more = snap.Interrupts.Count - 1;
-                now.Notes.Add("Interrupted " + string.Join(" + ", aside) + ": it goes back there on “Back”" + (more > 0 ? " (" + more + " more waiting)" : string.Empty) + ".");
+                var waiting = more > 0 ? " (+" + more + " more)" : string.Empty;
+                now.Note("Put aside: " + string.Join(" + ", aside) + waiting + ", returns on Back",
+                    "Interrupted " + string.Join(" + ", aside) + ": it goes back there when an arrow to Back is taken (an “at any time” arrow that is no interrupt gives the return up).");
             }
             var came = CameBy(snap);
-            if (came.Length > 0) now.Notes.Add(came);
-            if (snap.Started && snap.TickClass == NpcTickClass.Asleep && !snap.Scheduled) now.Notes.Add("Asleep: only an event (or a timer of its brain) wakes it.");
-            if (snap.RestoreSummary.Length > 0) now.Notes.Add("Restored from a save: " + snap.RestoreSummary.Replace('\n', ' '));
+            if (came.Length > 0) now.Note(came, came + ".");
+            if (snap.Started && snap.TickClass == NpcTickClass.Asleep && !snap.Scheduled) now.Note("Asleep until an event or timer", "Asleep: only an event (or a timer of its brain) wakes it.");
+            if (snap.RestoreSummary.Length > 0) now.Note("Restored from a save", "Restored from a save: " + snap.RestoreSummary.Replace('\n', ' '));
             return now;
         }
 
@@ -108,8 +119,8 @@ namespace Loreman.Dialogues.Editor
             switch (leaf.Status)
             {
                 case NpcFrameStatus.Waiting: return "waiting for an arrow · " + time;
-                case NpcFrameStatus.Succeeded: return action + " succeeded" + outcome + ", no arrow has taken it further · " + time;
-                case NpcFrameStatus.Failed: return action + " failed" + outcome + ", no arrow has taken it further · " + time;
+                case NpcFrameStatus.Succeeded: return action + " succeeded" + outcome + ", no arrow taken · " + time;
+                case NpcFrameStatus.Failed: return action + " failed" + outcome + ", no arrow taken · " + time;
                 default: return (leaf.Action.Length > 0 ? leaf.Action + " running" : "running") + " · " + time;
             }
         }
@@ -131,14 +142,14 @@ namespace Loreman.Dialogues.Editor
                 var ago = BrainWords.Ago(snap.WorldTime, h.At);
                 switch (h.Kind)
                 {
-                    case NpcHistoryKind.Started: return "Started " + ago + ".";
-                    case NpcHistoryKind.Restarted: return "The brain ended and started again " + ago + ".";
-                    case NpcHistoryKind.Forced: return "Put there by a tool " + ago + ".";
-                    case NpcHistoryKind.Restored: return "Given back by a saved game " + ago + ".";
-                    case NpcHistoryKind.Back: return "Went back to what it did before " + ago + ".";
+                    case NpcHistoryKind.Started: return "Started " + ago;
+                    case NpcHistoryKind.Restarted: return "Brain restarted " + ago;
+                    case NpcHistoryKind.Forced: return "Put there by a tool " + ago;
+                    case NpcHistoryKind.Restored: return "Loaded from a save " + ago;
+                    case NpcHistoryKind.Back: return "Went Back " + ago;
                     default:
                         var from = h.FromName.Length > 0 ? "Left " + BrainWords.Path(h.FromName) : "Moved";
-                        return from + " " + ago + BrainWords.Because(h) + ".";
+                        return from + " " + ago + BrainWords.Because(h);
                 }
             }
             return string.Empty;
@@ -157,14 +168,14 @@ namespace Loreman.Dialogues.Editor
             return seconds < 0.05 ? "just now" : BrainMonitorLook.Seconds(seconds) + " ago";
         }
 
-        /// <summary>“ on event Alarm”, “ when its action finished” (with a space before), or nothing.</summary>
+        /// <summary>“ on Alarm”, “ (finished)” (with a space before), or nothing.</summary>
         public static string Because(NpcHistoryInfo h)
         {
-            if (h.Event.Length > 0) return " on event " + h.Event;
+            if (h.Event.Length > 0) return " on " + h.Event;
             switch (h.Trigger)
             {
-                case "the state finished": return " because the state finished";
-                case "condition": return " because its condition became true";
+                case "the state finished": return " (finished)";
+                case "condition": return " (condition)";
                 default: return string.Empty;
             }
         }
@@ -251,10 +262,10 @@ namespace Loreman.Dialogues.Editor
 
         public static BrainMonitorEmpty NotPlaying(int sceneBrains, int sceneProblems)
         {
-            var scene = sceneProblems > 0 ? "Below: what is wrong in the open scene(s). Click a row to select the object, and fix it before you press Play."
+            var scene = sceneProblems > 0 ? "Fix the problems below first (click a row to select the object)."
                 : sceneBrains > 0 ? "No problem found in the " + sceneBrains + " NPC Brain(s) of the open scene(s)."
-                : "The open scene(s) have no NPC Brain yet: select an object, then Add Component → Loreman → NPC → NPC Brain.";
-            return new BrainMonitorEmpty { Title = "Press Play to see what your NPCs think", Body = "While the game runs you see here what each NPC does, why it does not do something else, and what just happened.\n" + scene, Action = Play };
+                : "No NPC Brain in the open scene(s): Add Component → Loreman → NPC → NPC Brain.";
+            return new BrainMonitorEmpty { Title = "Press Play to see what your NPCs think", Body = scene, Action = Play };
         }
 
         public static BrainMonitorEmpty For(BrainMonitorStatus status, bool selectionLost)
@@ -265,18 +276,18 @@ namespace Loreman.Dialogues.Editor
                     return new BrainMonitorEmpty
                     {
                         Title = "Waiting for the first NPC",
-                        Body = "No world of NPCs exists yet. One is made when an object with an NPC Brain starts.\nDo you make your own NpcWorld in code? Call NpcWorlds.Watch(world) to see it here.",
+                        Body = "No world yet: one is made when an NPC Brain starts.\nYour own NpcWorld: call NpcWorlds.Watch(world).",
                     };
                 case BrainMonitorStatus.NoNpcs:
                     return new BrainMonitorEmpty
                     {
                         Title = "This world has no NPCs yet",
-                        Body = "Still loading? They appear here by themselves.\nOtherwise add an NPC Brain with an NPC picked to an object of the scene, or call world.Spawn(...). Stop the game to see what the scene check says.",
+                        Body = "Add an NPC Brain with an NPC picked, or call world.Spawn(...).\nStop the game to see the scene check.",
                     };
                 default:
                     return selectionLost
-                        ? new BrainMonitorEmpty { Title = "That NPC is gone", Body = "It was taken out of the world (its object was disabled or destroyed). Pick another in the list." }
-                        : new BrainMonitorEmpty { Title = "Pick an NPC", Body = "Click one in the list on the left, or select its object in the Hierarchy." };
+                        ? new BrainMonitorEmpty { Title = "That NPC is gone", Body = "It was taken out of the world (object disabled or destroyed)." }
+                        : new BrainMonitorEmpty { Title = "Pick an NPC", Body = "In the list, or select its object in the Hierarchy." };
             }
         }
     }

@@ -451,8 +451,8 @@ namespace Loreman.Dialogues.Tests
             var arrows = rows.Where(r => !r.IsHeader).ToList();
             CollectionAssert.AreEqual(new[] { "→ Fight", "→ Patrol › Rest" }, arrows.Select(r => r.Title), "outer before inner");
             CollectionAssert.AreEqual(new[] { BrainTone.Waiting, BrainTone.False }, arrows.Select(r => r.Tone));
-            Assert.AreEqual("Waiting for the event Shout.", arrows[0].Sentence);
-            Assert.AreEqual("Condition is false: go == true (go = false).", arrows[1].Sentence);
+            Assert.AreEqual("waits Shout", arrows[0].Fact);
+            Assert.AreEqual("go == true (now false)", arrows[1].Fact);
         }
 
         [Test]

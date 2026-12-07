@@ -84,8 +84,10 @@ namespace Loreman.Dialogues.Tests
             var give = To(snap, "Give");
             Assert.AreEqual("target == Quest “Another quest”", give.Condition);
             Assert.AreEqual("target = Quest “The lost ring”", give.ConditionParts[0].Values);
-            Assert.AreEqual("Condition is false: target == Quest “Another quest” (target = Quest “The lost ring”).",
-                BrainWhy.Explain(npc.Program, give, snap.Root.Children[0], true).Sentence);
+            var row = BrainWhy.Explain(npc.Program, give, snap.Root.Children[0], true);
+            Assert.AreEqual("target == “Another quest” (now “The lost ring”)", row.Fact);
+            StringAssert.Contains("Condition is false: target == Quest “Another quest”.", row.Detail);
+            StringAssert.Contains("(target = Quest “The lost ring”)", row.Detail);
             Assert.AreEqual(give.Condition, NpcInspector.Transition(npc, give.Index, Names).Condition);
         }
 

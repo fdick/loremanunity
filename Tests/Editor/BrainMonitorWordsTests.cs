@@ -95,8 +95,10 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             now = BrainNow.Of(NpcInspector.Snapshot(npc));
             Assert.AreEqual("Fight", now.Title);
-            Assert.AreEqual("Interrupted Patrol › Walk: it goes back there on “Back”.", now.Notes[0]);
-            StringAssert.Contains("on event Shout", now.Notes[1]);
+            Assert.AreEqual("Put aside: Patrol › Walk, returns on Back", now.Notes[0]);
+            StringAssert.Contains("gives the return up", now.Details[0]);
+            StringAssert.StartsWith("Left Patrol ", now.Notes[1]);
+            StringAssert.EndsWith(" on Shout", now.Notes[1]);
         }
 
         [Test]
@@ -106,7 +108,7 @@ namespace Loreman.Dialogues.Tests
             var npc = rig.Spawn(Guard());
             var now = BrainNow.Of(NpcInspector.Snapshot(npc));
             Assert.AreEqual("Not started yet", now.Title);
-            Assert.IsTrue(now.Notes.Any(n => n.StartsWith("Reasons are not recorded yet")));
+            Assert.IsTrue(now.Notes.Any(n => n.StartsWith("Reasons appear after")));
 
             rig.Tick();
             rig.World.Paused = true;
@@ -143,14 +145,14 @@ namespace Loreman.Dialogues.Tests
             var now = BrainNow.Of(snap);
             Assert.AreEqual("Failed", now.Badge);
             Assert.AreEqual(BrainNowTone.Trouble, now.Tone);
-            StringAssert.Contains("no arrow has taken it further", now.Doing);
+            StringAssert.Contains("failed, no arrow taken", now.Doing);
             Assert.AreEqual(BrainRowMarker.Failed, BrainMonitorRules.MarkerOf(npc));
         }
 
         // ── one arrow ──
 
         [Test]
-        public void A_false_condition_is_said_with_the_values_it_looked_at()
+        public void A_false_condition_shows_only_the_part_that_says_no_with_its_value()
         {
             var rig = new NpcRig();
             var npc = Observed(rig);
@@ -159,14 +161,14 @@ namespace Loreman.Dialogues.Tests
             var one = Next(npc, "→ Patrol › Rest");
             Assert.AreEqual(BrainTone.False, one.Tone);
             Assert.AreEqual("False", one.Word);
-            Assert.AreEqual("if go == true", one.When);
-            Assert.AreEqual("Condition is false: go == true (go = false).", one.Sentence);
+            Assert.AreEqual("go == true (now false)", one.Fact);
+            StringAssert.Contains("Condition is false: go == true.", one.Detail);
 
             var two = Next(npc, "→ Sleep");
-            Assert.AreEqual("if tired == true AND hour >= 22", two.When);
-            Assert.AreEqual("Condition is false.", two.Sentence);
+            Assert.AreEqual("tired == true (now false), hour >= 22 (now 14)", two.Fact, "both say no, each with what it saw");
+            StringAssert.Contains("Arrow: if tired == true AND hour >= 22", two.Detail);
             StringAssert.Contains("false: tired == true   (tired = false)", two.Detail);
-            StringAssert.Contains("hour >= 22", two.Detail);
+            StringAssert.Contains("false: hour >= 22", two.Detail);
 
             var info = NpcInspector.Transition(npc, two.Transition);
             Assert.AreEqual(2, info.ConditionParts.Count);
@@ -178,14 +180,14 @@ namespace Loreman.Dialogues.Tests
         {
             var rig = new NpcRig();
             var npc = Observed(rig);
-            Assert.AreEqual("Waiting for the event Shout.", Next(npc, "→ Fight").Sentence);
+            Assert.AreEqual("waits Shout", Next(npc, "→ Fight").Fact);
 
             NpcInspector.TrySetVariable(npc, npc.Program.FindVariable("go"), NpcValue.Bool(true));
             rig.Tick();
             var back = Next(npc, "→ Patrol › Walk");
             Assert.AreEqual(BrainTone.Waiting, back.Tone);
-            Assert.AreEqual("when it succeeds", back.When);
-            Assert.AreEqual("Waits for Patrol › Rest to finish; it is still running.", back.Sentence);
+            Assert.AreEqual("after success", back.Fact);
+            StringAssert.StartsWith("Waits for Patrol › Rest to finish; it is still running.", back.Detail);
 
             rig.Succeed("Rest");
             rig.Tick();
@@ -193,8 +195,7 @@ namespace Loreman.Dialogues.Tests
             var cooling = Next(npc, "→ Patrol › Rest");
             Assert.AreEqual(BrainTone.Blocked, cooling.Tone);
             Assert.AreEqual("Cooldown", cooling.Word);
-            StringAssert.StartsWith("Cooldown: ", cooling.Sentence);
-            StringAssert.EndsWith(" s left.", cooling.Sentence);
+            StringAssert.EndsWith(" s left", cooling.Fact);
         }
 
         [Test]
@@ -205,7 +206,8 @@ namespace Loreman.Dialogues.Tests
             var info = NpcInspector.Transition(npc, Enumerable.Range(0, npc.Program.TransitionCount).Single(i => npc.Program.Transition(i).From == State(npc, "Sleep")));
             var row = BrainWhy.Explain(npc.Program, info, null, true);
             Assert.AreEqual(BrainTone.Idle, row.Tone);
-            Assert.AreEqual("Checked only while the NPC is in Sleep.", row.Sentence);
+            Assert.AreEqual("after success", row.Fact);
+            StringAssert.StartsWith("Checked only while the NPC is in Sleep.", row.Detail);
         }
 
         [Test]
@@ -225,7 +227,7 @@ namespace Loreman.Dialogues.Tests
             var npc = Observed(rig, b);
             var rows = BrainWhy.Next(NpcInspector.Snapshot(npc)).Rows;
             CollectionAssert.AreEqual(new[] { "→ Flee", "→ Patrol › Look" }, rows.Where(r => !r.IsHeader).Select(r => r.Title));
-            CollectionAssert.AreEqual(new[] { "Ways out of Patrol", "→ Flee", "Ways out: at any time in Patrol", "→ Patrol › Look" }, Why(npc, "Patrol/Walk").Rows.Select(r => r.Title));
+            CollectionAssert.AreEqual(new[] { "From Patrol", "→ Flee", "At any time in Patrol", "→ Patrol › Look" }, Why(npc, "Patrol/Walk").Rows.Select(r => r.Title));
             rig.World.Send(npc, new NpcEvent(Shout));
             rig.Tick();
             Assert.IsTrue(npc.IsActive("Flee"), "and so it is");
@@ -243,7 +245,54 @@ namespace Loreman.Dialogues.Tests
             var rig = new NpcRig();
             var npc = Observed(rig, b);
             rig.Tick();
-            Assert.AreEqual("Condition is false: NOT alarm == true (alarm = true).", Next(npc, "→ Work").Sentence);
+            Assert.AreEqual("NOT alarm == true (now true)", Next(npc, "→ Work").Fact);
+        }
+
+        [Test]
+        public void Of_an_OR_every_way_is_named_of_a_NOT_around_an_AND_the_whole_and_an_AND_in_an_OR_is_not_cut_down()
+        {
+            var b = new BrainBuilder("shapes");
+            var yes = b.Memory("yes", true);
+            var no = b.Memory("no", false);
+            var hour = b.Memory("hour", 14);
+            var here = b.Probe("Here");
+            var either = b.Probe("Either");
+            var neither = b.Probe("Neither");
+            var inner = b.Probe("Inner");
+            var turned = b.Probe("Turned");
+            here.To(either).When(NpcWhen.Any(NpcWhen.True(no), NpcWhen.GreaterOrEqual(hour, 22)));
+            here.To(neither).When(NpcWhen.Not(NpcWhen.All(NpcWhen.True(yes), NpcWhen.True(yes))));
+            here.To(inner).When(NpcWhen.Any(NpcWhen.True(no), NpcWhen.All(NpcWhen.True(no), NpcWhen.True(yes))));
+            here.To(turned).When(NpcWhen.All(NpcWhen.True(yes), NpcWhen.Not(NpcWhen.Any(NpcWhen.True(no), NpcWhen.True(yes)))));
+            b.Start(here);
+            var rig = new NpcRig();
+            var npc = Observed(rig, b);
+            rig.Tick();
+            Assert.AreEqual("no == true (now false) or hour >= 22 (now 14)", Next(npc, "→ Either").Fact);
+            Assert.AreEqual("NOT (yes == true AND yes == true)", Next(npc, "→ Neither").Fact);
+            Assert.AreEqual("no == true (now false) or (no == true AND yes == true)", Next(npc, "→ Inner").Fact);
+            Assert.AreEqual("NOT yes == true (now true)", Next(npc, "→ Turned").Fact, "the one that made the OR true");
+        }
+
+        [Test]
+        public void An_event_that_came_to_a_false_condition_and_an_arrow_held_back_say_which()
+        {
+            var b = new BrainBuilder("held");
+            var go = b.Memory("go", false);
+            var dig = b.Probe("Dig").Uninterruptible();
+            var look = b.Probe("Look");
+            var run = b.Probe("Run");
+            dig.To(look).On(Shout).When(NpcWhen.True(go));
+            dig.To(run).On(Shout);
+            b.Start(dig);
+            var rig = new NpcRig();
+            var npc = Observed(rig, b);
+            rig.World.Send(npc, new NpcEvent(Shout));
+            rig.Tick();
+            Assert.AreEqual("Shout came; go == true (now false)", Next(npc, "→ Look").Fact);
+            var held = Next(npc, "→ Run");
+            Assert.AreEqual("Blocked", held.Word);
+            Assert.AreEqual("Dig can't be interrupted; event waits", held.Fact);
         }
 
         [Test]
@@ -264,7 +313,9 @@ namespace Loreman.Dialogues.Tests
             rig.Succeed("C");
             rig.Tick();
             rig.Tick();
-            Assert.AreEqual("It has fired 1 of 1 times: it can fire again after Job is entered again.", Next(npc, "→ Job › C").Sentence);
+            var used = Next(npc, "→ Job › C");
+            Assert.AreEqual("1/1 until Job is entered again", used.Fact);
+            StringAssert.StartsWith("It has fired 1 of 1 times: it can fire again after Job is entered again.", used.Detail);
         }
 
         [Test]
@@ -282,7 +333,9 @@ namespace Loreman.Dialogues.Tests
             var rig = new NpcRig();
             var npc = Observed(rig, b);
             var report = Why(npc, "Job/Saw");
-            StringAssert.Contains("goes on where it was left", report.Rows.Single(r => r.IsHeader && r.Title.StartsWith("Then")).Title);
+            var then = report.Rows.Single(r => r.IsHeader && r.Title.StartsWith("Then"));
+            Assert.AreEqual("Then Job resumes where left", then.Title);
+            StringAssert.Contains("goes on where it was left (at Saw the first time, or after it finished)", then.Detail);
         }
 
         [Test]
@@ -317,7 +370,9 @@ namespace Loreman.Dialogues.Tests
             StringAssert.Contains("the brain starts again", BrainWhy.Next(NpcInspector.Snapshot(Observed(new NpcRig(), runs))).Summary);
             var waits = new BrainBuilder("waits");
             waits.Start(waits.State("Stand"));
-            StringAssert.Contains("never finishes", BrainWhy.Next(NpcInspector.Snapshot(Observed(new NpcRig(), waits))).Summary);
+            var stays = BrainWhy.Next(NpcInspector.Snapshot(Observed(new NpcRig(), waits)));
+            Assert.AreEqual("No arrows and no action: it stays here", stays.Summary);
+            StringAssert.Contains("never finishes", stays.Detail);
         }
 
         // ── why is it not there ──
@@ -329,14 +384,15 @@ namespace Loreman.Dialogues.Tests
             var npc = Observed(rig);
             rig.Tick();
             var report = Why(npc, "Sleep");
-            Assert.AreEqual("Why is it not in Sleep?", report.Title);
-            Assert.AreEqual("Condition is false.", report.Summary);
-            CollectionAssert.AreEqual(new[] { "From where it is now", "Patrol → Sleep" }, report.Rows.Select(r => r.Title));
+            Assert.AreEqual("Not in Sleep", report.Title);
+            Assert.AreEqual(string.Empty, report.Summary, "the row says it");
+            Assert.AreEqual("[False] Patrol → Sleep  tired == true (now false), hour >= 22 (now 14)", report.Rows.Single().ToString());
 
             var bed = Why(npc, "Bed/Dream");
-            StringAssert.StartsWith("First it has to enter Bed.", bed.Summary);
-            StringAssert.Contains("first it has to be in Sleep", bed.Summary);
-            CollectionAssert.AreEqual(new[] { "From other states", "Sleep → Bed", "Then, inside Bed, it has to reach Dream", "Bed › Lie → Bed › Dream" }, bed.Rows.Select(r => r.Title));
+            Assert.AreEqual("Needs Sleep first", bed.Summary);
+            StringAssert.StartsWith("First it has to enter Bed.", bed.Detail);
+            StringAssert.Contains("first it has to be in Sleep", bed.Detail);
+            CollectionAssert.AreEqual(new[] { "Sleep → Bed", "Then in Bed", "Lie → Dream" }, bed.Rows.Select(r => r.Title));
         }
 
         [Test]
@@ -345,22 +401,25 @@ namespace Loreman.Dialogues.Tests
             var rig = new NpcRig();
             var npc = Observed(rig);
             var active = Why(npc, "Patrol/Walk");
-            Assert.AreEqual("It is in Patrol › Walk now", active.Title);
+            Assert.AreEqual("In Patrol › Walk now", active.Title);
             CollectionAssert.Contains(active.Rows.Where(r => !r.IsHeader).Select(r => r.Title).ToList(), "→ Fight", "the ways out of everything around it count");
 
             rig.World.Send(npc, new NpcEvent(Shout));
             rig.Tick();
             Assert.AreEqual("Patrol › Walk is put aside", Why(npc, "Patrol/Walk").Title);
             var inside = Why(npc, "Patrol/Rest");
-            StringAssert.Contains("Patrol is put aside by an interrupt", inside.Summary);
+            Assert.AreEqual("Patrol is put aside; returns on Back", inside.Summary);
+            StringAssert.Contains("gives the return up", inside.Detail);
             Assert.AreEqual("Put aside", inside.Rows.Single(r => !r.IsHeader).Word);
-            StringAssert.Contains("which an interrupt has put aside", Why(npc, "Sleep").Summary);
+            var sleep = Why(npc, "Sleep");
+            Assert.AreEqual("Way in starts at Patrol, put aside until Back", sleep.Summary);
+            StringAssert.Contains("which an interrupt has put aside", sleep.Detail);
 
             var lonely = new BrainBuilder("lonely");
             lonely.Start(lonely.State("Here"));
             lonely.State("Nowhere");
             var other = Observed(new NpcRig(), lonely);
-            StringAssert.StartsWith("No arrow leads to Nowhere.", Why(other, "Nowhere").Summary);
+            Assert.AreEqual("No arrow leads to Nowhere", Why(other, "Nowhere").Summary);
         }
 
         [Test]
@@ -370,8 +429,8 @@ namespace Loreman.Dialogues.Tests
             var npc = Observed(rig);
             var arrow = Next(npc, "→ Fight").Transition;
             var report = BrainWhy.ForArrow(NpcInspector.Snapshot(npc), arrow, i => NpcInspector.Transition(npc, i));
-            Assert.AreEqual("Any time → Fight", report.Title);
-            Assert.AreEqual("Waiting for the event Shout.", report.Rows.Single().Sentence);
+            Assert.AreEqual("Picked arrow", report.Title);
+            Assert.AreEqual("[Waiting] Any time → Fight  waits Shout", report.Rows.Single().ToString());
         }
 
         // ── empty, layout, keys, memory ──
@@ -382,7 +441,7 @@ namespace Loreman.Dialogues.Tests
             var play = BrainMonitorEmpty.NotPlaying(0, 0);
             Assert.AreEqual(BrainMonitorEmpty.Play, play.Action);
             StringAssert.Contains("NPC Brain", play.Body);
-            StringAssert.Contains("what is wrong", BrainMonitorEmpty.NotPlaying(2, 1).Body);
+            StringAssert.Contains("Fix the problems below", BrainMonitorEmpty.NotPlaying(2, 1).Body);
             StringAssert.Contains("No problem found in the 2", BrainMonitorEmpty.NotPlaying(2, 0).Body);
             StringAssert.Contains("NpcWorlds.Watch", BrainMonitorEmpty.For(BrainMonitorStatus.NoWorld, false).Body);
             StringAssert.Contains("world.Spawn", BrainMonitorEmpty.For(BrainMonitorStatus.NoNpcs, false).Body);

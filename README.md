@@ -486,13 +486,14 @@ Open *Tools → Loreman → Brain Monitor* (or **Brain Monitor…** in the Lorem
 
 On the left are the NPCs of the world: a search box (name, id, profile), a **Filters** button (profile, tick class, a word of the state the NPC is in) and, per NPC, the state it is in, its tick class and a mark when something is worth a look (*interrupted*, *held*, *failed*, *looping?*). **Selecting an object that has an `NPC Brain`** selects its NPC here (**Follow selection**); **Select in scene** does the reverse. A world with one NPC needs no click.
 
-**1. What is it doing right now?** The banner at the top says it in words: the state (*Patrol › Rest*), what runs in it and for how long, what an interrupt put aside, what led there, and anything that stops it (the world is paused, a tool holds it, it sleeps, the reasons are not recorded yet).
+**1. What is it doing right now?** The banner at the top, two lines: the state (*Patrol › Rest*), what runs in it and for how long; below, what an interrupt put aside, what led there and anything that stops it (paused, held by a tool, asleep, reasons not recorded yet). Point at the second line for the sentences.
 
 **2. Why does it not go where I expect?** The **Why** panel.
 
-- With nothing picked it lists **what can happen next**: the arrows of the active states in the order the engine checks them, each with a badge and a sentence: *Waiting for the event Alarm*, *Condition is false: hour >= 22 (hour = 14)* (for a condition of several parts, each part with what it looked at), *Cooldown: 3 s left*, *Held back by the uninterruptible state…*, *Waits for Rest to finish; it is still running*.
-- **Click any state** in the graph (or pick it under *Ask about*): *Why is it not in Sleep?* lists the arrows that lead there, those from where the NPC is first, and says when the way starts somewhere else, is put aside by an interrupt, or when no arrow leads there at all. For a state deep inside another it says what has to happen first. For a state the NPC is in it lists the ways out.
-- **Click an arrow** to have that one explained. **Go there now** and **Set breakpoint** are right there.
+- Facts only; **point at a row or a heading** for the whole sentence, the parts of the condition and the flags of the arrow.
+- With nothing picked (*Next*) it lists the arrows of the active states in the order the engine checks them, one row each: a badge, the target and what the badge does not say: *waits Alarm*, *hour >= 22 (now 14)* (of a longer condition only the parts that say no), *3.0 s left*, *Rest can't be interrupted*, *after success*.
+- **Click any state** in the graph (or pick it under *Ask about*): *Not in Sleep* lists the arrows that lead there, those from where the NPC is first, with one short line above them when something else is in the way (*Work is put aside; returns on Back*, *Needs Sleep first*, *No arrow leads to Nowhere*). For a state deep inside another it also lists what comes after. For a state the NPC is in it lists the ways out.
+- **Click an arrow** to have that one explained. **Go there** and **Breakpoint** are under the heading.
 
 **3. What happened just before?** The **Recent** strip under the graph (newest first; click one to light up its arrow); the **History** tab has the last 64, the **Events** tab the events that wait (age, `keepFor`, payload) and what became of the last ones.
 
@@ -505,7 +506,7 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 - A block is a state; a composite, a parallel and a sub-brain are **frames** around their own graphs; a dot with an arrow marks where a level starts; *At any time* holds the arrows checked whatever the state; *Back* is where the end of an interrupt goes.
 - **Every arrow can be followed:** each has its own point on the block it leaves and the one it reaches, and runs in a lane of its own with straight runs; a small **hop** is where one goes over another. States may stand a little farther apart than in Loreman, to make room (rows, columns and order are kept).
 - **Its words are on it.** **×3** is three transitions from one state to another, drawn as one (the way back is its own arrow). A **letter** stands where there is no room for the words.
-- **Point at a state or an arrow** (or click it) to light up its arrows and dim the rest. The *Why* panel lists them under **Connections** as *From → To · when …*; click a row to light that arrow.
+- **Point at a state or an arrow** (or click it) to light up its arrows and dim the rest. The *Why* panel lists them under **Connections** (closed until you open it) as *From → To · if …*; click a row to light that arrow.
 - Where the line of an *At any time* or a *Back* arrow would be long, a **chip** stands at the state instead (*Any time: Alarm* going in, *done → Back* going out); point at the chip or click it to see the line.
 - The block the NPC is in is marked **NOW** (every branch of a parallel); what an interrupt put aside is amber and marked **PUT ASIDE**; a red dot is a breakpoint; a white ring what you picked.
 - An arrow has the colour of what it answered last: green taken, light grey waiting for an event, orange condition false, red blocked, blue ready or holding, dim not checked. One just taken flashes. **Hover** any arrow for the reason.

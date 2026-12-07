@@ -20,6 +20,12 @@
     white-space: normal;
 }
 
+.bm-one-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .bm-row {
     flex-direction: row;
     align-items: center;
@@ -162,7 +168,6 @@
 }
 
 .bm-now-notes {
-    white-space: normal;
     font-size: 11px;
     opacity: 0.85;
     margin-top: 1px;
@@ -316,6 +321,29 @@
 .bm-picked {
     border-color: rgb(80, 165, 245);
     border-width: 2px;
+}
+
+.bm-arrow {
+    align-items: flex-start;
+}
+
+.bm-arrow .bm-badge {
+    min-width: 54px;
+}
+
+.bm-arrow-words {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.bm-fact {
+    font-size: 11px;
+    opacity: 0.8;
+    margin-left: 6px;
 }
 
 .bm-card-header {

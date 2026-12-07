@@ -27,41 +27,44 @@ namespace Loreman.Dialogues.Editor
         Idle,
     }
 
-    /// <summary>A line of the “why” panel: a header, a note, or one arrow with what stops it.</summary>
+    /// <summary>A line of the “why” panel: a header, or one arrow with what stops it.</summary>
     internal sealed class BrainWhyRow
     {
         public bool IsHeader;
 
-        /// <summary>The words of a header, or of the arrow (“→ Rest”).</summary>
+        /// <summary>The words of a header, or of the arrow (“→ Rest”, “Walk → Rest”).</summary>
         public string Title = string.Empty;
-
-        /// <summary>What the arrow waits for, as it is drawn: “on Alarm”, “if hour >= 22”.</summary>
-        public string When = string.Empty;
 
         public BrainTone Tone = BrainTone.Idle;
 
         /// <summary>The word of the badge.</summary>
         public string Word = string.Empty;
 
-        /// <summary>Why it has not (or has) fired, as a sentence.</summary>
-        public string Sentence = string.Empty;
+        /// <summary>The one short thing the badge does not say (“go == true (now false)”, “waits Alarm”); may be empty.</summary>
+        public string Fact = string.Empty;
 
-        /// <summary>The parts of the condition and the flags of the arrow; may be empty.</summary>
+        /// <summary>The whole of it, for the tooltip: the sentence, what the arrow waits for, the parts of the condition and the flags.</summary>
         public string Detail = string.Empty;
 
         public int Transition = -1;
 
-        public override string ToString() => IsHeader ? Title : "[" + Word + "] " + Title + " " + When + ": " + Sentence;
+        public override string ToString() => IsHeader ? Title : "[" + Word + "] " + Title + (Fact.Length > 0 ? "  " + Fact : string.Empty);
     }
 
-    /// <summary>An answer of the panel: the question, the answer in a sentence or two, and the arrows behind it.</summary>
+    /// <summary>An answer of the panel: a heading, at most one short line, and the arrows behind it.</summary>
     internal sealed class BrainWhyReport
     {
         public string Title = string.Empty;
+
+        /// <summary>The one thing that stands in the way, short; empty when the rows say it all.</summary>
         public string Summary = string.Empty;
+
+        /// <summary>The same at length, with the rule of the engine behind it: for the tooltip.</summary>
+        public string Detail = string.Empty;
+
         public readonly List<BrainWhyRow> Rows = new List<BrainWhyRow>();
 
-        public void Header(string text) => Rows.Add(new BrainWhyRow { IsHeader = true, Title = text });
+        public void Header(string text, string detail = "") => Rows.Add(new BrainWhyRow { IsHeader = true, Title = text, Detail = detail });
     }
 
     /// <summary>A row of the list of connections: one transition in words.</summary>
@@ -72,15 +75,15 @@ namespace Loreman.Dialogues.Editor
         /// <summary>What marks it on the graph where its words are not: the letter of its badge, or the “×3” of a line it shares; empty else.</summary>
         public string Badge = string.Empty;
 
-        /// <summary>“From → To · when …”.</summary>
+        /// <summary>“From → To · if …”.</summary>
         public string Text = string.Empty;
 
         public override string ToString() => (Badge.Length > 0 ? "[" + Badge + "] " : string.Empty) + Text;
     }
 
     /// <summary>
-    /// “Why does it not go there?” in sentences, from what the NPC recorded (<see cref="NpcInspector"/>): nothing is worked out again. For the states the NPC is in: what can happen next, in the
-    /// order it is checked. For any other state: the arrows that lead to it and what each of them waits for.
+    /// “Why does it not go there?” in few words, from what the NPC recorded (<see cref="NpcInspector"/>): nothing is worked out again. For the states the NPC is in: what can happen next, in the
+    /// order it is checked. For any other state: the arrows that lead to it and what each of them waits for. What is shown is facts; the rules of the engine behind them are in the tooltips.
     /// </summary>
     internal static class BrainWhy
     {
@@ -89,16 +92,18 @@ namespace Loreman.Dialogues.Editor
         /// <summary>An arrow of the graph in words, with the whole of what it waits for.</summary>
         public static BrainConnectionRow Connection(BrainProgram program, BrainGraphEdge edge, NpcTransitionInfo info)
         {
-            var from = edge.From.Kind == BrainGraphNodeKind.AnyState ? "At any time" + (edge.From.State == 0 ? string.Empty : " in " + Name(program, edge.From.State)) : Name(program, edge.From.State);
-            var to = edge.To.Kind == BrainGraphNodeKind.Back ? "Back" : Name(program, edge.To.State);
+            var any = edge.From.Kind == BrainGraphNodeKind.AnyState;
+            var back = edge.To.Kind == BrainGraphNodeKind.Back;
+            var from = any ? "At any time" + (edge.From.State == 0 ? string.Empty : " in " + Name(program, edge.From.State)) : Name(program, edge.From.State);
+            var pair = !any && !back ? Pair(program, edge.From.State, edge.To.State) : from + " → " + (back ? "Back" : Name(program, edge.To.State));
             return new BrainConnectionRow
             {
                 Transition = edge.Transition, Badge = edge.Link.Badge ? edge.Link.Letter : edge.Link.Edges.Count > 1 ? "×" + edge.Link.Edges.Count : string.Empty,
-                Text = from + " → " + to + (info == null ? string.Empty : " · " + When(info)),
+                Text = pair + (info == null ? string.Empty : " · " + When(info)),
             };
         }
 
-        /// <summary>What the arrow waits for, as the designer drew it.</summary>
+        /// <summary>What the arrow waits for, short: “on Alarm”, “after success”, “if hour >= 22”.</summary>
         public static string When(NpcTransitionInfo t)
         {
             var parts = new List<string>(2);
@@ -107,13 +112,13 @@ namespace Loreman.Dialogues.Editor
             {
                 switch (t.FinishOn)
                 {
-                    case "Success": parts.Add("when it succeeds"); break;
-                    case "Failure": parts.Add("when it fails"); break;
-                    case "any result": parts.Add("when it finishes"); break;
-                    default: parts.Add("when it ends with " + t.FinishOn); break;
+                    case "Success": parts.Add("after success"); break;
+                    case "Failure": parts.Add("after failure"); break;
+                    case "any result": parts.Add("when done"); break;
+                    default: parts.Add("after " + t.FinishOn); break;
                 }
             }
-            if (t.Condition.Length > 0) parts.Add("if " + Bare(t.Condition));
+            if (t.Condition.Length > 0) parts.Add("if " + BrainWords.Compact(Bare(t.Condition)));
             return parts.Count == 0 ? "right away" : string.Join(", ", parts);
         }
 
@@ -133,25 +138,32 @@ namespace Loreman.Dialogues.Editor
 
         private static string Name(BrainProgram program, int state) => state > 0 && state < program.StateCount ? BrainWords.Path(program.State(state).Path) : "the brain";
 
+        // states side by side need not both say what is around them
+        private static string Pair(BrainProgram program, int from, int to)
+        {
+            var side = from > 0 && to > 0 && program.State(from).Parent == program.State(to).Parent;
+            return side ? program.State(from).Name + " → " + program.State(to).Name : Name(program, from) + " → " + Name(program, to);
+        }
+
         private static string To(NpcTransitionInfo t) => t.To < 0 ? "Back" : BrainWords.Path(t.ToName);
 
-        /// <summary>What an arrow answers now, in a sentence.</summary>
+        /// <summary>What an arrow answers now: a badge, a fact, and the sentence behind it.</summary>
         /// <param name="owner">The frame the arrow is checked in (the state it leaves, or the level of an “any time” arrow); null when the NPC is not in it.</param>
         /// <param name="observed">The NPC records its answers.</param>
         public static BrainWhyRow Explain(BrainProgram program, NpcTransitionInfo t, NpcFrameInfo owner, bool observed)
         {
-            var row = new BrainWhyRow { Transition = t.Index, Title = "→ " + To(t), When = When(t) };
+            var row = new BrainWhyRow { Transition = t.Index, Title = "→ " + To(t) };
             var from = Name(program, t.From >= 0 ? t.From : program.Transition(t.Index).Level);
 
-            if (t.Verdict == NpcTransitionVerdict.Suspended) Say(row, BrainTone.Idle, "Put aside", "Not checked while " + from + " is put aside by an interrupt.");
-            else if (owner == null) Say(row, BrainTone.Idle, "Not now", "Checked only while the NPC is in " + from + ".");
-            else if (!observed) Say(row, BrainTone.Idle, "No data", "The answers are recorded from now on: they appear after the next tick.");
+            if (t.Verdict == NpcTransitionVerdict.Suspended) Say(row, BrainTone.Idle, "Put aside", When(t), "Not checked while " + from + " is put aside by an interrupt.");
+            else if (owner == null) Say(row, BrainTone.Idle, "Not now", When(t), "Checked only while the NPC is in " + from + ".");
+            else if (!observed) Say(row, BrainTone.Idle, "No data", When(t), "The answers are recorded from now on: they appear after the next tick.");
             else Judged(program, t, owner, from, row);
 
-            var detail = new List<string>();
+            var detail = new List<string> { row.Detail, "Arrow: " + When(t) };
             if (owner != null && t.Verdict != NpcTransitionVerdict.Suspended)
             {
-                if (t.ConditionParts.Count > 1)
+                if (t.ConditionParts.Count > 0)
                     detail.AddRange(t.ConditionParts.Select(p => (p.Result.HasValue ? p.Result.Value ? "true:  " : "false: " : "not looked at: ") + p.Text + (p.Values.Length > 0 ? "   (" + p.Values + ")" : string.Empty)));
                 var stale = !t.Judged && t.JudgedTick > 0 && t.Verdict != NpcTransitionVerdict.NotJudged;
                 if (stale) detail.Add("This answer is from an earlier tick (tick " + t.JudgedTick + ").");
@@ -174,11 +186,12 @@ namespace Loreman.Dialogues.Editor
             return string.Join(" · ", flags);
         }
 
-        private static void Say(BrainWhyRow row, BrainTone tone, string word, string sentence)
+        private static void Say(BrainWhyRow row, BrainTone tone, string word, string fact, string sentence)
         {
             row.Tone = tone;
             row.Word = word;
-            row.Sentence = sentence;
+            row.Fact = fact;
+            row.Detail = sentence;
         }
 
         private static void Judged(BrainProgram program, NpcTransitionInfo t, NpcFrameInfo owner, string from, BrainWhyRow row)
@@ -188,64 +201,82 @@ namespace Loreman.Dialogues.Editor
             {
                 case NpcTransitionVerdict.NotJudged:
                     if (t.FinishOn.Length > 0 && !owner.Finished)
-                        Say(row, BrainTone.Waiting, "Waiting", owner.Status == NpcFrameStatus.Waiting
-                            ? from + " has no action, so it never finishes by itself."
-                            : "Waits for " + from + " to finish; it is still running.");
-                    else Say(row, BrainTone.Idle, "Not checked", "Not checked yet: an arrow above it came first, or the next tick has not happened.");
+                    {
+                        if (owner.Status == NpcFrameStatus.Waiting) Say(row, BrainTone.Waiting, "Waiting", from + " never ends: no action", from + " has no action, so it never finishes by itself.");
+                        else Say(row, BrainTone.Waiting, "Waiting", When(t), "Waits for " + from + " to finish; it is still running.");
+                    }
+                    else Say(row, BrainTone.Idle, "Not checked", When(t), "Not checked yet: an arrow above it came first, or the next tick has not happened.");
                     break;
                 case NpcTransitionVerdict.Fired:
-                    Say(row, BrainTone.Taken, "Taken", t.HeardEvent.Length > 0 ? "Taken on the event " + t.HeardEvent + "." : "It was taken.");
+                    Say(row, BrainTone.Taken, "Taken", t.HeardEvent.Length > 0 ? "on " + t.HeardEvent : string.Empty, t.HeardEvent.Length > 0 ? "Taken on the event " + t.HeardEvent + "." : "It was taken.");
                     break;
                 case NpcTransitionVerdict.ConditionFalse:
-                    var one = t.ConditionParts.Count == 1 ? t.ConditionParts[0] : null;
-                    var lead = t.EventName.Length > 0 ? "The event " + t.EventName + " came, but the condition is false" : "Condition is false";
-                    // the whole condition, not its only part: a NOT around it would be lost
-                    Say(row, BrainTone.False, "False", one != null ? lead + ": " + Bare(t.Condition) + (one.Values.Length > 0 ? " (" + one.Values + ")" : string.Empty) + "." : lead + ".");
+                    var failing = Failing(program, t);
+                    var came = t.EventName.Length > 0;
+                    Say(row, BrainTone.False, "False", came ? t.EventName + " came; " + failing : failing,
+                        (came ? "The event " + t.EventName + " came, but the condition is false: " : "Condition is false: ") + Bare(t.Condition) + ".");
                     break;
                 case NpcTransitionVerdict.ConditionUnavailable:
-                    Say(row, BrainTone.Blocked, "No answer", "The condition cannot be answered: a quest that is gone, or nobody answers the query.");
+                    Say(row, BrainTone.Blocked, "No answer", "quest gone or query unanswered", "The condition cannot be answered: a quest that is gone, or nobody answers the query.");
                     break;
                 case NpcTransitionVerdict.NoEvent:
-                    Say(row, BrainTone.Waiting, "Waiting", "Waiting for the event " + t.EventName + ".");
+                    Say(row, BrainTone.Waiting, "Waiting", "waits " + t.EventName, "Waiting for the event " + t.EventName + ".");
                     break;
                 case NpcTransitionVerdict.EventNotMatched:
-                    Say(row, BrainTone.Waiting, "Waiting", "Waiting for the event " + t.EventName + (t.HeardEvent.Length > 0 ? " (the last one was " + t.HeardEvent + ")." : "."));
+                    Say(row, BrainTone.Waiting, "Waiting", "waits " + t.EventName, "Waiting for the event " + t.EventName + (t.HeardEvent.Length > 0 ? " (the last one was " + t.HeardEvent + ")." : "."));
                     break;
                 case NpcTransitionVerdict.BlockedByCooldown:
-                    if (double.IsPositiveInfinity(t.CooldownLeft)) Say(row, BrainTone.Blocked, "Cooldown", "Cooling down: the time starts when the NPC leaves " + target + ".");
-                    else if (t.CooldownLeft > 0) Say(row, BrainTone.Blocked, "Cooldown", "Cooldown: " + BrainMonitorLook.Seconds(t.CooldownLeft) + " left.");
-                    else Say(row, BrainTone.Ready, "Ready", "It was cooling down at the last check; the cooldown is over now.");
+                    if (double.IsPositiveInfinity(t.CooldownLeft)) Say(row, BrainTone.Blocked, "Cooldown", "starts on leaving " + target, "Cooling down: the time starts when the NPC leaves " + target + ".");
+                    else if (t.CooldownLeft > 0) Say(row, BrainTone.Blocked, "Cooldown", BrainMonitorLook.Seconds(t.CooldownLeft) + " left", "It cannot be taken again before its cooldown is over.");
+                    else Say(row, BrainTone.Ready, "Ready", "cooldown over", "It was cooling down at the last check; the cooldown is over now.");
                     break;
                 case NpcTransitionVerdict.BlockedByMaxFires:
                     var transition = program.Transition(t.Index);
-                    var until = transition.FiresScope != NpcFiresScope.Level ? "it will not fire again for this NPC"
-                        : "it can fire again after " + (transition.Level == 0 ? "the brain starts again" : Name(program, transition.Level) + " is entered again");
-                    Say(row, BrainTone.Blocked, "Used up", "It has fired " + t.Fires + " of " + t.MaxFires + " times: " + until + ".");
+                    var level = transition.FiresScope == NpcFiresScope.Level;
+                    var again = !level ? string.Empty : transition.Level == 0 ? "the brain starts again" : Name(program, transition.Level) + " is entered again";
+                    var count = t.Fires + "/" + t.MaxFires;
+                    Say(row, BrainTone.Blocked, "Used up", level ? count + " until " + again : count + ", for good",
+                        "It has fired " + t.Fires + " of " + t.MaxFires + " times: " + (level ? "it can fire again after " + again : "it will not fire again for this NPC") + ".");
                     break;
                 case NpcTransitionVerdict.BlockedByUninterruptible:
+                    var guard = Quoted(t.Reason);
+                    Say(row, BrainTone.Blocked, "Blocked", (guard.Length > 0 ? BrainWords.Path(guard) : "a state") + " can't be interrupted" + (t.EventName.Length > 0 ? "; event waits" : string.Empty), Sentence(t.Reason));
+                    break;
                 case NpcTransitionVerdict.InterruptBlocked:
+                    // the three cases the engine tells apart
+                    var why = t.Reason.EndsWith("the active state") ? "target already active" : t.Reason.Contains("already put aside") ? "target is put aside" : "earlier interrupt awaits Back";
+                    Say(row, BrainTone.Blocked, "Blocked", why, Sentence(t.Reason));
+                    break;
                 case NpcTransitionVerdict.StackFull:
-                    Say(row, BrainTone.Blocked, "Blocked", Sentence(t.Reason));
+                    Say(row, BrainTone.Blocked, "Blocked", NpcLimits.InterruptStack + " interrupts await Back", Sentence(t.Reason));
                     break;
                 case NpcTransitionVerdict.OverBudget:
-                    Say(row, BrainTone.Ready, "Next tick", "Ready, but this tick already made " + NpcLimits.TransitionsPerTick + " transitions: it goes on in the next one.");
+                    Say(row, BrainTone.Ready, "Next tick", NpcLimits.TransitionsPerTick + "-transition limit hit", "Ready, but this tick already made " + NpcLimits.TransitionsPerTick + " transitions: it goes on in the next one.");
                     break;
                 case NpcTransitionVerdict.AlreadyThere:
-                    Say(row, BrainTone.Idle, "Already there", "The NPC is already in " + target + " (only a re-entering arrow enters it again).");
+                    Say(row, BrainTone.Idle, "Already there", string.Empty, "The NPC is already in " + target + " (only a re-entering arrow enters it again).");
                     break;
                 case NpcTransitionVerdict.KeepsState:
-                    Say(row, BrainTone.Ready, "Holding", "Its condition is true and the NPC is in " + target + " already: it keeps the arrows below from moving it.");
+                    Say(row, BrainTone.Ready, "Holding", "blocks arrows below", "Its condition is true and the NPC is in " + target + " already: it keeps the arrows below from moving it.");
                     break;
                 case NpcTransitionVerdict.Outranked:
-                    Say(row, BrainTone.Idle, "Outranked", "Not looked at: an arrow above it holds the NPC.");
+                    Say(row, BrainTone.Idle, "Outranked", "by a holding arrow", "Not looked at: an arrow above it holds the NPC.");
                     break;
                 case NpcTransitionVerdict.FinishNotMatched:
-                    Say(row, BrainTone.False, "Other result", from + " ended with another result than this arrow waits for.");
+                    Say(row, BrainTone.False, "Other result", When(t), from + " ended with another result than this arrow waits for.");
                     break;
                 default:
-                    Say(row, BrainTone.Idle, "Not now", Sentence(t.Reason));
+                    Say(row, BrainTone.Idle, "Not now", "NPC removed or restarting", Sentence(t.Reason));
                     break;
             }
+        }
+
+        // the engine names the state that holds an arrow back in “quotes”
+        private static string Quoted(string text)
+        {
+            var from = text.IndexOf('“');
+            var to = text.LastIndexOf('”');
+            return from >= 0 && to > from ? text.Substring(from + 1, to - from - 1) : string.Empty;
         }
 
         private static string Sentence(string reason)
@@ -255,23 +286,135 @@ namespace Loreman.Dialogues.Editor
             return text.EndsWith(".") ? text : text + ".";
         }
 
+        // ── which part of a condition says no ──
+
+        private sealed class Cond
+        {
+            public NpcConditionKind Kind;
+            public Cond[] Of = Array.Empty<Cond>();
+            public NpcConditionPartInfo Leaf;
+            public bool? Value;
+            public string Text;
+        }
+
+        private const int Alternatives = 3;
+
+        /// <summary>The comparisons that make a condition false, each with what it looked at; the whole condition when that was not recorded.</summary>
+        private static string Failing(BrainProgram program, NpcTransitionInfo t)
+        {
+            var range = program.Transition(t.Index).Condition;
+            var stack = new List<Cond>();
+            var leaf = 0;
+            for (var i = range.Start; i < range.End; i++)
+            {
+                var op = program.Conditions[i];
+                var node = new Cond { Kind = op.Kind };
+                if (op.Kind == NpcConditionKind.Not || op.Kind == NpcConditionKind.All || op.Kind == NpcConditionKind.Any)
+                {
+                    var count = op.Kind == NpcConditionKind.Not ? 1 : op.Value;
+                    node.Of = stack.GetRange(stack.Count - count, count).ToArray();
+                    stack.RemoveRange(stack.Count - count, count);
+                    if (op.Kind == NpcConditionKind.Not)
+                    {
+                        node.Value = !node.Of[0].Value;
+                        node.Text = "NOT " + node.Of[0].Text;
+                    }
+                    else
+                    {
+                        // one false decides an AND and one true an OR, whether or not the other parts have an answer
+                        var all = op.Kind == NpcConditionKind.All;
+                        node.Value = node.Of.Any(c => c.Value == !all) ? !all : node.Of.All(c => c.Value == all) ? all : (bool?)null;
+                        node.Text = "(" + string.Join(all ? " AND " : " OR ", node.Of.Select(c => c.Text)) + ")";
+                    }
+                }
+                else
+                {
+                    if (leaf >= t.ConditionParts.Count) return BrainWords.Compact(Bare(t.Condition));
+                    node.Leaf = t.ConditionParts[leaf++];
+                    node.Value = node.Leaf.Result;
+                    node.Text = BrainWords.Compact(node.Leaf.Text);
+                }
+                stack.Add(node);
+            }
+            var found = new List<string>();
+            if (stack.Count == 1) Blame(stack[0], true, found);
+            return found.Count > 0 ? string.Join(", ", found) : BrainWords.Compact(Bare(t.Condition));
+        }
+
+        // why this part is not what is wanted of it (a NOT turns what is wanted around)
+        private static void Blame(Cond c, bool wanted, List<string> into)
+        {
+            if (!c.Value.HasValue || c.Value.Value == wanted) return;
+            if (c.Leaf != null) into.Add((wanted ? string.Empty : "NOT ") + Looked(c));
+            else if (c.Kind == NpcConditionKind.Not) Blame(c.Of[0], !wanted, into);
+            else if ((c.Kind == NpcConditionKind.All) == wanted)
+            {
+                foreach (var child in c.Of) Blame(child, wanted, into); // those that decided it
+            }
+            else if (!wanted) into.Add("NOT " + c.Text); // all of an AND are true, and it should not be
+            else
+            {
+                // an OR with nothing true: any of them would do
+                var any = new List<string>();
+                foreach (var child in c.Of.Take(Alternatives))
+                {
+                    var one = new List<string>();
+                    if (child.Leaf != null || child.Kind == NpcConditionKind.Not) Blame(child, true, one);
+                    any.Add(one.Count == 1 ? one[0] : child.Text);
+                }
+                into.Add(string.Join(" or ", any) + (c.Of.Length > Alternatives ? " or …" : string.Empty));
+            }
+        }
+
+        // “hour >= 22 (now 14)”
+        private static string Looked(Cond c)
+        {
+            var values = c.Leaf.Values;
+            if (values.Length == 0) return c.Text;
+            var equals = values.IndexOf(" = ", StringComparison.Ordinal);
+            // the value of the left side needs no name; “a = 1, b = 2” does
+            if (equals > 0 && values.IndexOf(", ", StringComparison.Ordinal) < 0 && c.Leaf.Text.StartsWith(values.Substring(0, equals) + " ", StringComparison.Ordinal))
+                values = "now " + values.Substring(equals + 3);
+            return c.Text + " (" + BrainWords.Compact(values) + ")";
+        }
+
         // ── what can happen next ──
 
-        /// <summary>The arrows of what the NPC is in now, in the order they are checked.</summary>
+        private const string Order = "Arrows in the order they are checked: the first ready one wins (one that waits for a state to finish: when it does).\nClick a state in the graph to ask why it is not there.";
+
+        /// <summary>The arrows of what the NPC is in now, in the order they are checked. The heading is the group when there is only one, else empty: the picker above already says “Next”.</summary>
         public static BrainWhyReport Next(NpcSnapshot snap)
         {
-            var report = new BrainWhyReport { Title = "What can happen next" };
+            var report = new BrainWhyReport { Detail = Order };
             if (snap.Root == null)
             {
-                report.Summary = "The brain has not started: it enters its first state on its first tick.";
+                report.Summary = "Not started: begins on its first tick";
                 return report;
             }
             Add(report, snap, snap.Root);
-            report.Summary = report.Rows.Count > 0
-                ? "Checked from top to bottom, the first arrow that is ready wins (one that waits for a state to finish: when it does). Click a state in the graph to ask why it is not there."
-                : snap.Leaves.All(l => l.Status == NpcFrameStatus.Waiting)
-                    ? "No arrow leaves what it is doing, and a state with no action never finishes: it stays until a tool or a saved game moves it."
-                    : "No arrow leaves what it is doing. When it finishes, what is around it ends with the same result (at the top the brain starts again).";
+            if (report.Rows.Count == 0)
+            {
+                if (snap.Leaves.All(l => l.Status == NpcFrameStatus.Waiting))
+                {
+                    report.Summary = "No arrows and no action: it stays here";
+                    report.Detail = "No arrow leaves what it is doing, and a state with no action never finishes: it stays until a tool or a saved game moves it.";
+                }
+                else
+                {
+                    report.Summary = snap.Leaves.Count == 1 && snap.Leaves[0].Parent == snap.Root ? "No arrows: when done, the brain starts again" : "No arrows: when done, the level around ends";
+                    report.Detail = "No arrow leaves what it is doing. When it finishes, what is around it ends with the same result (at the top the brain starts again).";
+                }
+            }
+            // one group is the heading itself
+            else if (report.Rows.Count(r => r.IsHeader) == 1)
+            {
+                report.Title = report.Rows[0].Title;
+                report.Rows.RemoveAt(0);
+            }
+            else
+            {
+                foreach (var header in report.Rows.Where(r => r.IsHeader)) header.Detail = Order;
+            }
             return report;
         }
 
@@ -314,9 +457,12 @@ namespace Loreman.Dialogues.Editor
             var owner = FrameOf(snap, source);
             var row = Explain(snap.Program, info, owner, snap.Observed);
             if (owner == null && source > 0 && PutAside(snap, source) != null)
-                Say(row, BrainTone.Idle, "Put aside", "Checked again when the NPC is back in " + Name(snap.Program, source) + ".");
-            var from = global ? "Any time" + (transition.Level == 0 ? string.Empty : " in " + Name(snap.Program, transition.Level)) : Name(snap.Program, transition.From);
-            row.Title = from + " → " + To(info);
+            {
+                row.Word = "Put aside";
+                row.Detail = "Checked again when the NPC is back in " + Name(snap.Program, source) + ".\nArrow: " + When(info);
+            }
+            if (global) row.Title = "Any time" + (transition.Level == 0 ? string.Empty : " in " + Name(snap.Program, transition.Level)) + " → " + To(info);
+            else row.Title = info.To < 0 ? Name(snap.Program, transition.From) + " → Back" : Pair(snap.Program, transition.From, info.To);
             return row;
         }
 
@@ -342,11 +488,14 @@ namespace Loreman.Dialogues.Editor
             {
                 if (active.IsBranch && Ended(active))
                 {
+                    var parent = Name(program, program.State(state).Parent);
                     report.Title = name + " has ended";
-                    report.Summary = "This side branch is over: it runs again when " + Name(program, program.State(state).Parent) + " is entered again.";
+                    report.Summary = "Runs again when " + parent + " is entered again";
+                    report.Detail = "This side branch is over: it runs again when " + parent + " is entered again.";
                     return report;
                 }
-                report.Title = "It is in " + name + " now";
+                report.Title = "In " + name + " now";
+                report.Detail = "The ways out, in the order they are checked.";
                 var path = new List<NpcFrameInfo>();
                 for (var frame = active; frame != null; frame = frame.Parent) path.Add(frame);
                 path.Reverse(); // the outermost is checked first
@@ -354,13 +503,14 @@ namespace Loreman.Dialogues.Editor
                 {
                     if (frame.Outgoing.Count > 0)
                     {
-                        report.Header("Ways out of " + BrainWords.Path(frame.Path));
+                        report.Header("From " + BrainWords.Path(frame.Path));
                         foreach (var t in frame.Outgoing) report.Rows.Add(Explain(program, t, frame, snap.Observed));
                     }
                     // the “any time” arrows inside the state itself move it within; they do not take it out
-                    if (frame != active) AnyTime(report, snap, frame, "Ways out: at any time");
+                    if (frame != active) AnyTime(report, snap, frame, "At any time");
                 }
-                report.Summary = report.Rows.Count == 0 ? "No arrow leads out of it." : "What would take it elsewhere, and what each of these waits for:";
+                if (report.Rows.Count == 0) report.Summary = "No arrow leads out";
+                else if (report.Rows.Count(r => r.IsHeader) == 1 && report.Rows[0].Title == "From " + name) report.Rows.RemoveAt(0);
                 return report;
             }
 
@@ -368,11 +518,12 @@ namespace Loreman.Dialogues.Editor
             if (aside != null)
             {
                 report.Title = name + " is put aside";
-                report.Summary = "An interrupt put it aside. The NPC goes on from there " + WayBack(program, aside) + ".";
+                report.Summary = "Returns " + OnBack(program, aside);
+                report.Detail = "An interrupt put it aside. The NPC goes on from there " + WayBack(program, aside) + ".";
                 return report;
             }
 
-            report.Title = "Why is it not in " + name + "?";
+            report.Title = "Not in " + name;
             var chain = new List<int>();
             for (var s = state; s > 0; s = program.State(s).Parent) chain.Add(s);
             chain.Reverse();
@@ -386,7 +537,8 @@ namespace Loreman.Dialogues.Editor
             var around = PutAside(snap, first);
             if (around != null)
             {
-                report.Summary = entry + " is put aside by an interrupt: the NPC goes back into it " + WayBack(program, around) + ". Then it still has to get to " + program.State(state).Name + ".";
+                report.Summary = entry + " is put aside; returns " + OnBack(program, around);
+                report.Detail = entry + " is put aside by an interrupt: the NPC goes back into it " + WayBack(program, around) + ". Then it still has to get to " + program.State(state).Name + ".";
                 Deeper(report, snap, chain, k + 1, infoOf);
                 return report;
             }
@@ -401,41 +553,49 @@ namespace Loreman.Dialogues.Editor
                 (FrameOf(snap, source) != null ? here : elsewhere).Add(row);
             }
 
-            var summary = new List<string>();
-            if (first != state) summary.Add("First it has to enter " + entry + ".");
+            void Because(string line, string detail)
+            {
+                report.Summary = line;
+                report.Detail = ((first != state ? "First it has to enter " + entry + ". " : string.Empty) + detail).Trim();
+            }
+
             var isStart = levelState.Kind != NpcStateKind.Parallel && levelState.StartChild == first;
-            if (levelState.Kind == NpcStateKind.Parallel) summary.Add(entry + " is a branch of " + Name(program, level) + " that has ended: it runs again when " + Name(program, level) + " is entered again.");
-            else if (level > 0 && Ended(FrameOf(snap, level))) summary.Add(Name(program, level) + " has finished: the arrows inside it are not checked until it is entered again.");
+            var outer = Name(program, level);
+            if (levelState.Kind == NpcStateKind.Parallel)
+                Because(entry + " ended; runs again when " + outer + " is re-entered", entry + " is a branch of " + outer + " that has ended: it runs again when " + outer + " is entered again.");
+            else if (level > 0 && Ended(FrameOf(snap, level)))
+                Because(outer + " has finished; re-enter it first", outer + " has finished: the arrows inside it are not checked until it is entered again.");
             else if (arrows.Count == 0)
-                summary.Add(!isStart ? "No arrow leads to " + entry + ". Only “Go to state” or a saved game can put the NPC there."
-                    : Resumes(levelState) ? Name(program, level) + " goes on where it was left. It begins at " + entry + " only the first time, or after it finished."
-                    : entry + " is where " + Name(program, level) + " begins: the NPC is there when that is entered or starts again.");
+            {
+                if (!isStart) Because("No arrow leads to " + entry, "No arrow leads to " + entry + ". Only “Go there” or a saved game can put the NPC there.");
+                else if (Resumes(levelState)) Because(outer + " resumes where it was left", outer + " goes on where it was left. It begins at " + entry + " only the first time, or after it finished.");
+                else Because(entry + " is the start of " + outer, entry + " is where " + outer + " begins: the NPC is there when that is entered or starts again.");
+            }
             else if (here.Count > 0)
             {
-                summary.Add(here.Count == 1 ? here[0].Sentence : here.Count + " arrows lead there from where it is. See below what each waits for.");
+                // the rows say what stands in the way
+                if (first != state) Because("Enter " + entry + " first", string.Empty);
             }
             else if (Into(program, first).Select(i => program.Transition(i)).Where(t => t.Kind != NpcTransitionKind.Global).Select(t => t.From).FirstOrDefault(s => PutAside(snap, s) != null) is int waiting && waiting > 0)
-                summary.Add("The way there starts in " + Name(program, waiting) + ", which an interrupt has put aside: that arrow is checked again " + WayBack(program, PutAside(snap, waiting)) + ".");
+            {
+                var from = Name(program, waiting);
+                Because("Way in starts at " + from + ", put aside until Back",
+                    "The way there starts in " + from + ", which an interrupt has put aside: that arrow is checked again " + WayBack(program, PutAside(snap, waiting)) + ".");
+            }
             else
             {
-                var sources = Into(program, first).Select(i => program.Transition(i)).Select(t => t.Kind == NpcTransitionKind.Global ? Name(program, t.Level) : Name(program, t.From)).Distinct().Take(3).ToList();
-                summary.Add("No arrow leads there from where it is now: first it has to be in " + string.Join(" or ", sources) + ".");
+                var all = Into(program, first).Select(i => program.Transition(i)).Select(t => t.Kind == NpcTransitionKind.Global ? Name(program, t.Level) : Name(program, t.From)).Distinct().ToList();
+                var sources = string.Join(" or ", all.Take(3)) + (all.Count > 3 ? " or …" : string.Empty);
+                Because("Needs " + sources + " first", "No arrow leads there from where it is now: first it has to be in " + sources + ".");
             }
-            report.Summary = string.Join(" ", summary);
 
-            if (here.Count > 0)
-            {
-                report.Header("From where it is now");
-                report.Rows.AddRange(here);
-            }
-            if (elsewhere.Count > 0)
-            {
-                report.Header("From other states");
-                report.Rows.AddRange(elsewhere);
-            }
+            report.Rows.AddRange(here);
+            report.Rows.AddRange(elsewhere);
             Deeper(report, snap, chain, k + 1, infoOf);
             return report;
         }
+
+        private static string OnBack(BrainProgram program, NpcInterruptInfo interrupt) => interrupt.Level == 0 ? "on Back" : "on a Back in " + Name(program, interrupt.Level);
 
         // the handler may have moved on: what counts is an arrow to Back in the level that was interrupted
         private static string WayBack(BrainProgram program, NpcInterruptInfo interrupt) =>
@@ -453,15 +613,16 @@ namespace Loreman.Dialogues.Editor
                 if (PutAside(snap, chain[j]) != null) continue; // it was there: it goes on there
                 var parent = program.State(chain[j - 1]);
                 var start = parent.StartChild == chain[j];
+                var name = program.State(chain[j]).Name;
                 if (parent.Kind == NpcStateKind.Parallel || (start && !Resumes(parent)))
                 {
-                    report.Header("Then " + Name(program, chain[j]) + " is entered right away (it is where " + parent.Name + " begins)");
+                    report.Header("Then " + name + " by itself", Name(program, chain[j]) + " is entered right away: it is where " + parent.Name + " begins.");
                     continue;
                 }
-                report.Header(start
-                    ? "Then " + parent.Name + " goes on where it was left (at " + program.State(chain[j]).Name + " the first time, or after it finished); otherwise it has to get there"
-                    : "Then, inside " + Name(program, chain[j - 1]) + ", it has to reach " + program.State(chain[j]).Name);
-                foreach (var i in Into(program, chain[j])) report.Rows.Add(Arrow(snap, infoOf(i)));
+                var into = Into(program, chain[j]);
+                if (start) report.Header("Then " + parent.Name + " resumes where left", parent.Name + " goes on where it was left (at " + name + " the first time, or after it finished); otherwise it has to get there.");
+                else report.Header("Then in " + Name(program, chain[j - 1]) + (into.Count == 0 ? ": no arrow to " + name : string.Empty), "Once inside " + Name(program, chain[j - 1]) + " it still has to reach " + name + ".");
+                foreach (var i in into) report.Rows.Add(Arrow(snap, infoOf(i)));
             }
         }
 
@@ -470,10 +631,8 @@ namespace Loreman.Dialogues.Editor
         {
             var report = new BrainWhyReport();
             if (transition < 0 || transition >= snap.Program.TransitionCount) return report;
-            var row = Arrow(snap, infoOf(transition));
-            report.Title = row.Title;
-            report.Summary = "The arrow you picked:";
-            report.Rows.Add(row);
+            report.Title = "Picked arrow";
+            report.Rows.Add(Arrow(snap, infoOf(transition)));
             return report;
         }
     }

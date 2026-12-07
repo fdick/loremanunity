@@ -674,16 +674,17 @@ namespace Loreman.Dialogues.Tests
                 menu.MenuItems().OfType<DropdownMenuAction>().Select(a => a.name).ToList());
             Assert.AreEqual(rest, window.Model.SelectedState);
             Assert.AreEqual(DisplayStyle.Flex, root.Q("state-panel").style.display.value);
-            Assert.AreEqual("Why is it not in Patrol › Rest?", root.Q<Label>("state-title").text);
-            StringAssert.Contains("not active", root.Q<Label>("state-info").text);
+            Assert.AreEqual("Not in Patrol › Rest", root.Q<Label>("state-title").text);
+            StringAssert.Contains("not active", root.Q<Label>("state-title").tooltip, "what the state is waits in the tooltip");
             Assert.AreEqual("Patrol/Rest", root.Q<DropdownField>("enter-state").value);
-            Assert.AreEqual(2, root.Q("state-rows").childCount, "a header and the way there from Walk");
+            Assert.AreEqual(1, root.Q("state-rows").childCount, "the way there from Walk");
 
             window.Model.ToggleBreakpoint(false);
             window.Refresh();
             var dot = window.GraphElement.Q("state-" + rest).Q("breakpoint-dot");
             Assert.AreEqual(DisplayStyle.Flex, dot.style.display.value);
-            Assert.AreEqual("Remove breakpoint", root.Q<Button>("graph-breakpoint").text);
+            Assert.AreEqual("● Breakpoint", root.Q<Button>("graph-breakpoint").text);
+            StringAssert.StartsWith("Remove", root.Q<Button>("graph-breakpoint").tooltip);
 
             window.Model.ClearBreakpoints();
             Assert.IsTrue(window.Model.EnterState(rest).Ok);
@@ -1145,9 +1146,9 @@ namespace Loreman.Dialogues.Tests
             var rows = graph.Connections(npc.Program.FindState("Walk")).Select(e => BrainWhy.Connection(npc.Program, e, NpcInspector.Transition(npc, e.Transition)).ToString()).ToList();
             Assert.AreEqual(4, rows.Count);
             CollectionAssert.Contains(rows, "[×3] Walk → Rest · on Shout");
-            CollectionAssert.Contains(rows, "[×3] Walk → Rest · when it succeeds");
+            CollectionAssert.Contains(rows, "[×3] Walk → Rest · after success");
             CollectionAssert.Contains(rows, "[×3] Walk → Rest · if go == true");
-            Assert.AreEqual("Rest → Walk · when it succeeds", rows[3], "the way in comes after the ways out");
+            Assert.AreEqual("Rest → Walk · after success", rows[3], "the way in comes after the ways out");
 
             var view = new BrainGraphView { FixedSize = new Vector2(1200, 700), Clock = () => 0, Describe = e => "one " + e.Transition };
             view.Show(graph);
@@ -1281,9 +1282,13 @@ namespace Loreman.Dialogues.Tests
             window.Refresh();
             window.Model.SelectState(npc.Program.FindState("Patrol/Rest"));
             window.Refresh();
+            var fold = window.rootVisualElement.Q<Foldout>("section-connections");
+            Assert.IsFalse(fold.value, "it says again what the rows above say: closed until asked for");
+            fold.value = true;
+            window.Refresh();
             var rows = window.rootVisualElement.Q("connection-rows");
             var words = rows.Children().Where(r => r.style.display != DisplayStyle.None).Select(r => r.Q<Label>("words").text).ToList();
-            CollectionAssert.AreEqual(new[] { "Patrol › Rest → Patrol › Walk · if go == true", "Patrol › Walk → Patrol › Rest · if go == true" }, words);
+            CollectionAssert.AreEqual(new[] { "Rest → Walk · if go == true", "Walk → Rest · if go == true" }, words);
             Assert.AreEqual("Connections (2)", window.rootVisualElement.Q<Foldout>("section-connections").text);
         }
 
