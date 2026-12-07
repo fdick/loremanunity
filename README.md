@@ -503,7 +503,10 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 **The graph** is the brain **laid out as you drew it in Loreman**.
 
 - A block is a state; a composite, a parallel and a sub-brain are **frames** around their own graphs; a dot with an arrow marks where a level starts; *At any time* holds the arrows checked whatever the state; *Back* is where the end of an interrupt goes.
-- **Arrows go around** the blocks and frames they do not start or end in. Where the line of an *At any time* or a *Back* arrow would be long, a **chip** stands at the state instead (*Any time: Alarm* going in, *done → Back* going out); point at the chip or click it to see the line.
+- **Every arrow can be followed:** each has its own point on the block it leaves and the one it reaches, and runs in a lane of its own with straight runs; a small **hop** is where one goes over another. States may stand a little farther apart than in Loreman, to make room (rows, columns and order are kept).
+- **Its words are on it.** **×3** is three transitions from one state to another, drawn as one (the way back is its own arrow). A **letter** stands where there is no room for the words.
+- **Point at a state or an arrow** (or click it) to light up its arrows and dim the rest. The *Why* panel lists them under **Connections** as *From → To · when …*; click a row to light that arrow.
+- Where the line of an *At any time* or a *Back* arrow would be long, a **chip** stands at the state instead (*Any time: Alarm* going in, *done → Back* going out); point at the chip or click it to see the line.
 - The block the NPC is in is marked **NOW** (every branch of a parallel); what an interrupt put aside is amber and marked **PUT ASIDE**; a red dot is a breakpoint; a white ring what you picked.
 - An arrow has the colour of what it answered last: green taken, light grey waiting for an event, orange condition false, red blocked, blue ready or holding, dim not checked. One just taken flashes. **Hover** any arrow for the reason.
 - **Focus** (on by default) dims what cannot happen now and writes the words of those arrows only that can. The farther you zoom out, the less is written; far out a tag still says where the NPC is.

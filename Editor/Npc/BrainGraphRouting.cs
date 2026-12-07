@@ -5,58 +5,655 @@ using UnityEngine;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// Ways for arrows around what stands between their ends. One router serves the arrows of one level of a graph: its obstacles are the blocks and frames they must not cross. A way is made of
-    /// horizontal and vertical runs on a grid laid along the sides of the obstacles (A*, which pays for every bend, for crossing a way found earlier and for running along one). It knows nothing
-    /// of brains: rectangles in, points out.
+    /// Ways for the arrows of one level of a graph, on a lattice of <see cref="Cell"/> units: every arrow runs along lattice lines, so two that run side by side are at least a cell apart, and
+    /// leaves and enters a block at a lattice point of its side (a port), which no other arrow gets. A lattice point is passed by one arrow in each direction at most, so arrows only ever cross at a
+    /// right angle, never touch at a corner and never run on one another. Room for the words of an arrow is found while its way is searched (A*, which also pays for bends and crossings) and
+    /// kept: nothing found later passes through it. It knows nothing of brains: rectangles in, points out.
     /// </summary>
-    internal sealed class BrainGraphRouter
+    internal sealed class BrainGraphLattice
     {
-        /// <summary>How far a way keeps from an obstacle where there is room; where there is not, <see cref="Tight"/>.</summary>
-        public const float Clearance = 14;
+        /// <summary>The step of the lattice: lanes and ports are this far apart.</summary>
+        public const float Cell = 16;
 
-        public const float Tight = 4;
+        /// <summary>How high the words of an arrow are: less than a cell, so that words on neighbouring lanes do not cover each other.</summary>
+        public const float WordsHeight = 16;
 
-        private const float BendCost = 70;
-        private const float CrossCost = 25;
-        private const float AlongCost = 0.8f; // for each unit of length that another way runs on already
+        /// <summary>The width of the badge that stands for words there is no room for.</summary>
+        public const float BadgeWidth = 18;
 
-        // The search leans towards the goal by this much more than the shortest way would need: it looks at a fraction of the grid, and a way may be that much longer than the best
-        private const float Eagerness = 1.4f;
+        // right, down, left, up
+        private static readonly int[] StepX = { 1, 0, -1, 0 };
+        private static readonly int[] StepY = { 0, 1, 0, -1 };
 
-        // a level that is wider than this in grid lines each way has no room for lines in the middle of the gaps
-        private const int MidLinesUpTo = 60;
+        private const float BendCost = 36;
+        private const float CrossCost = 48;
+        private const float BesideCost = 3; // for each step right beside another arrow or a block
+        private const float UprightWordsCost = 96; // words read better on a line that runs across
+        private const float StackedCost = 32; // words right above or below other words
+        private const float BadgeCost = 360; // a way this much longer is taken to have room for the words
+        private const float SharedCost = 400; // only where there is no other way at all
 
-        private readonly IReadOnlyList<Rect> _obstacles;
-        private readonly Rect _bounds;
-        private Grid _roomy;
-        private Grid _tight;
+        private readonly int _left;
+        private readonly int _top;
+        private readonly bool[] _solid;
+        private readonly int[] _across; // the arrow that runs across through a point (0 none)
+        private readonly int[] _down;
+        private readonly int[] _words; // the arrow whose words cover a point
+        private readonly byte[] _along; // the directions a point right beside a block may not be passed in: 1 across, 2 upright
 
-        /// <summary>How many steps of the search may still be made, by all routers that share it.</summary>
-        internal sealed class Budget
+        private float[] _cost;
+        private int[] _came;
+        private int[] _stamp;
+        private int[] _closed;
+        private int _search;
+        private float _bend;
+        private float _cross;
+        private float _beside;
+        private float[] _keys = new float[256];
+        private int[] _items = new int[256];
+        private int _count;
+
+        public BrainGraphLattice(int left, int top, int width, int height)
         {
-            public Budget(int steps) => Left = steps;
-
-            public int Left;
+            _left = left;
+            _top = top;
+            Width = width;
+            Height = height;
+            var cells = width * height;
+            _solid = new bool[cells];
+            _across = new int[cells];
+            _down = new int[cells];
+            _words = new int[cells];
+            _along = new byte[cells];
         }
 
-        private readonly Budget _budget;
-
-        public BrainGraphRouter(IReadOnlyList<Rect> obstacles, Rect bounds, Budget budget)
+        /// <summary>A lattice that covers a rectangle and a margin of cells around it.</summary>
+        public static BrainGraphLattice Around(Rect area, int left, int top, int right, int bottom)
         {
-            _obstacles = obstacles;
-            _bounds = bounds;
-            _budget = budget;
+            var x = Mathf.FloorToInt(area.xMin / Cell) - left;
+            var y = Mathf.FloorToInt(area.yMin / Cell) - top;
+            return new BrainGraphLattice(x, y, Mathf.CeilToInt(area.xMax / Cell) + right - x + 1, Mathf.CeilToInt(area.yMax / Cell) + bottom - y + 1);
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        /// <summary>A place an arrow may leave or reach a block at: a point on a side and the way that leads away from it.</summary>
+        internal readonly struct Port
+        {
+            public Port(int node, int direction, float penalty)
+            {
+                Node = node;
+                Direction = direction;
+                Penalty = penalty;
+            }
+
+            public int Node { get; }
+
+            public int Direction { get; }
+
+            public float Penalty { get; }
+        }
+
+        /// <summary>A way that was found: the lattice points it passes, and where its words are.</summary>
+        internal sealed class Way
+        {
+            public readonly List<int> Nodes = new List<int>();
+
+            /// <summary>The middle of the words; only when <see cref="HasWords"/>.</summary>
+            public Vector2 WordsAt;
+
+            public bool HasWords;
+            public float WordsWidth;
+            public float Cost;
+
+            /// <summary>It runs on another arrow somewhere (there was no other way).</summary>
+            public bool Shares;
+        }
+
+        internal sealed class Request
+        {
+            public IReadOnlyList<Port> From;
+
+            /// <summary>The ports of the end; null: to the right edge of the lattice.</summary>
+            public IReadOnlyList<Port> To;
+
+            /// <summary>What the search leans towards.</summary>
+            public Rect Target;
+
+            /// <summary>0: no words to make room for.</summary>
+            public float WordsWidth;
+
+            public float Weight = 1.1f;
+
+            /// <summary>Other arrows do not block, they only cost.</summary>
+            public bool Relaxed;
+
+            /// <summary>Bends and crossings cost little, so the search hardly looks aside: for a crowded level, where looking for the nicest way takes long.</summary>
+            public bool Quick;
+
+            /// <summary>The most points to look at.</summary>
+            public int Limit = int.MaxValue;
+
+            /// <summary>How many points were looked at.</summary>
+            public int Looked;
+        }
+
+        // ── the lattice ──
+
+        public int NodeAt(Vector2 point)
+        {
+            var i = Mathf.RoundToInt(point.x / Cell) - _left;
+            var j = Mathf.RoundToInt(point.y / Cell) - _top;
+            return i < 0 || j < 0 || i >= Width || j >= Height ? -1 : j * Width + i;
+        }
+
+        public Vector2 PointOf(int node) => new Vector2((_left + node % Width) * Cell, (_top + node / Width) * Cell);
+
+        private int Step(int node, int direction, int steps = 1)
+        {
+            var i = node % Width + StepX[direction] * steps;
+            var j = node / Width + StepY[direction] * steps;
+            return i < 0 || j < 0 || i >= Width || j >= Height ? -1 : j * Width + i;
+        }
+
+        // the points in a rectangle, its edges with it
+        private bool Range(Rect r, out int i0, out int i1, out int j0, out int j1)
+        {
+            i0 = Math.Max(0, Mathf.CeilToInt(r.xMin / Cell - 0.001f) - _left);
+            i1 = Math.Min(Width - 1, Mathf.FloorToInt(r.xMax / Cell + 0.001f) - _left);
+            j0 = Math.Max(0, Mathf.CeilToInt(r.yMin / Cell - 0.001f) - _top);
+            j1 = Math.Min(Height - 1, Mathf.FloorToInt(r.yMax / Cell + 0.001f) - _top);
+            return i0 <= i1 && j0 <= j1;
+        }
+
+        /// <summary>No arrow passes a point of the rectangle (its sides too: they are left and reached at ports only).</summary>
+        public void Block(Rect r)
+        {
+            if (!Range(r, out var i0, out var i1, out var j0, out var j1)) return;
+            for (var j = j0; j <= j1; j++)
+                for (var i = i0; i <= i1; i++)
+                    _solid[j * Width + i] = true;
+        }
+
+        /// <summary>As <see cref="Block"/>, and nothing runs along its sides a step away from them: what comes there goes straight in or out, so no arrow ever walls off the ports of a block.</summary>
+        public void BlockWithPorts(Rect r)
+        {
+            Block(r);
+            if (!Range(r, out var i0, out var i1, out var j0, out var j1)) return;
+            for (var j = j0; j <= j1; j++)
+            {
+                if (i0 > 0) _along[j * Width + i0 - 1] |= 2;
+                if (i1 < Width - 1) _along[j * Width + i1 + 1] |= 2;
+            }
+            for (var i = i0; i <= i1; i++)
+            {
+                if (j0 > 0) _along[(j0 - 1) * Width + i] |= 1;
+                if (j1 < Height - 1) _along[(j1 + 1) * Width + i] |= 1;
+            }
+        }
+
+        private bool Free(int node) => node >= 0 && !_solid[node] && _across[node] == 0 && _down[node] == 0 && _words[node] == 0;
+
+        // a port belongs to its block, so it is solid: nothing else may have taken it
+        private bool PortFree(int node) => node >= 0 && _across[node] == 0 && _down[node] == 0 && _words[node] == 0;
+
+        /// <summary>The words (or a chip) would lie on nothing: no block, no arrow, no words.</summary>
+        public bool Clear(Rect r)
+        {
+            var grown = new Rect(r.x - 2, r.y - 1, r.width + 4, r.height + 2);
+            if (grown.xMin < _left * Cell || grown.xMax > (_left + Width - 1) * Cell || grown.yMin < _top * Cell || grown.yMax > (_top + Height - 1) * Cell) return false;
+            if (!Range(grown, out var i0, out var i1, out var j0, out var j1)) return true;
+            for (var j = j0; j <= j1; j++)
+                for (var i = i0; i <= i1; i++)
+                    if (!Free(j * Width + i)) return false;
+            return true;
+        }
+
+        /// <summary>Takes a straight line from a port outwards for an arrow that is not searched for (the short one of a chip or of a start). False when something is there.</summary>
+        public bool Take(Vector2 port, Vector2 end, int id)
+        {
+            var a = NodeAt(port);
+            var b = NodeAt(end);
+            if (a < 0 || b < 0 || !PortFree(a)) return false;
+            var steps = Mathf.RoundToInt(Vector2.Distance(PointOf(a), PointOf(b)) / Cell);
+            if (steps == 0) return false;
+            var direction = Math.Abs(a % Width - b % Width) > 0 ? (b > a ? 0 : 2) : (b > a ? 1 : 3);
+            for (var s = 1; s <= steps; s++)
+                if (!Free(Step(a, direction, s))) return false;
+            for (var s = 0; s <= steps; s++)
+            {
+                var n = Step(a, direction, s);
+                _across[n] = id;
+                _down[n] = id;
+            }
+            return true;
+        }
+
+        // ── ports ──
+
+        /// <summary>The points of the sides of a block, corners left out (and what is round of a pill).</summary>
+        /// <param name="penalty">What a port costs, by its side (0 right, 1 below, 2 left, 3 above) and its point.</param>
+        public List<Port> PortsOf(Rect block, Func<int, Vector2, float> penalty, float round = 0)
+        {
+            var list = new List<Port>();
+            var skip = Mathf.Max(Cell, round);
+            for (var side = 0; side < 4; side++)
+            {
+                var upright = side == 0 || side == 2;
+                var from = upright ? block.yMin + Cell : block.xMin + skip;
+                var to = upright ? block.yMax - Cell : block.xMax - skip;
+                for (var at = from; at <= to + 0.01f; at += Cell)
+                {
+                    var point = side == 0 ? new Vector2(block.xMax, at) : side == 1 ? new Vector2(at, block.yMax) : side == 2 ? new Vector2(block.xMin, at) : new Vector2(at, block.yMin);
+                    var node = NodeAt(point);
+                    if (node >= 0) list.Add(new Port(node, side, penalty(side, point)));
+                }
+            }
+            return list;
+        }
+
+        // ── the search ──
+
+        private static int Opposite(int direction) => (direction + 2) & 3;
+
+        private static bool Across(int direction) => (direction & 1) == 0;
+
+        // a point may be gone through in a direction
+        private bool Passable(int node, int direction, bool relaxed)
+        {
+            if (node < 0 || _solid[node]) return false;
+            if (relaxed) return true;
+            if ((_along[node] & (Across(direction) ? 1 : 2)) != 0) return false;
+            return _words[node] == 0 && (Across(direction) ? _across[node] : _down[node]) == 0;
+        }
+
+        // words on the lane above or below
+        private bool WordsBeside(int node)
+        {
+            var above = Step(node, 3);
+            var below = Step(node, 1);
+            return (above >= 0 && _words[above] != 0) || (below >= 0 && _words[below] != 0);
+        }
+
+        private float Price(int node, int direction)
+        {
+            var price = Cell;
+            var across = Across(direction);
+            if ((across ? _down[node] : _across[node]) != 0) price += _cross;
+            if ((across ? _across[node] : _down[node]) != 0 || _words[node] != 0) price += SharedCost; // only when relaxed
+            for (var side = 1; _beside > 0 && side < 4; side += 2)
+            {
+                var beside = Step(node, (direction + side) & 3);
+                if (beside >= 0 && (_solid[beside] || (across ? _across[beside] : _down[beside]) != 0)) price += _beside;
+            }
+            return price;
+        }
+
+        private static float Distance(Rect target, Vector2 p) => Mathf.Max(0, target.xMin - p.x, p.x - target.xMax) + Mathf.Max(0, target.yMin - p.y, p.y - target.yMax);
+
+        private float Left(Request request, int node) =>
+            (request.To == null ? (Width - 1 - node % Width) * Cell : Distance(request.Target, PointOf(node))) * request.Weight;
+
+        /// <summary>The cheapest way from one of the ports of the start to one of the end; null when there is none.</summary>
+        public Way Find(Request request)
+        {
+            var states = Width * Height * 8;
+            if (_cost == null)
+            {
+                _cost = new float[states];
+                _came = new int[states];
+                _stamp = new int[states];
+                _closed = new int[states];
+            }
+            _search++;
+            _count = 0;
+            _bend = request.Quick ? 12 : BendCost;
+            _cross = request.Quick ? 3 : CrossCost;
+            _beside = request.Quick ? 0 : BesideCost;
+
+            // by the point just outside a port and the direction into it
+            Dictionary<int, int> goals = null;
+            if (request.To != null)
+            {
+                goals = new Dictionary<int, int>(request.To.Count);
+                for (var g = 0; g < request.To.Count; g++)
+                {
+                    var port = request.To[g];
+                    var outside = Step(port.Node, port.Direction);
+                    if (!request.Relaxed && (!PortFree(port.Node) || !Free(outside))) continue;
+                    if (outside < 0 || _solid[outside]) continue;
+                    goals[outside * 4 + Opposite(port.Direction)] = g;
+                }
+                if (goals.Count == 0) return null;
+            }
+            // what has arrived: the state it arrived from, by the number it was pushed with
+            var arrivals = new List<(int State, int Goal)>();
+
+            var labelled = request.WordsWidth <= 0 ? 1 : 0;
+            for (var f = 0; f < request.From.Count; f++)
+            {
+                var port = request.From[f];
+                var outside = Step(port.Node, port.Direction);
+                if (outside < 0 || _solid[outside]) continue;
+                if (!request.Relaxed && (!PortFree(port.Node) || !Free(outside))) continue;
+                var state = outside * 8 + port.Direction * 2 + labelled;
+                Reach(request, goals, arrivals, state, outside, Cell + port.Penalty, -1 - f);
+            }
+
+            var across = Mathf.CeilToInt((request.WordsWidth + 16) / Cell); // the run the words need
+            var reach = Mathf.FloorToInt((request.WordsWidth * 0.5f + 2) / Cell); // the points beside an upright line they cover
+            while (_count > 0)
+            {
+                if (request.Looked++ >= request.Limit) return null;
+                var key = _keys[0];
+                var item = Pop();
+                if (item < 0) return Walk(request, arrivals[-item - 1], key);
+                var node = item / 8;
+                var heading = (item >> 1) & 3;
+                var done = (item & 1) == 1;
+                var cost = _cost[item];
+                // each state is looked at once: the first time is as good as it needs to be, and a crowded lattice is not gone over again and again
+                if (_closed[item] == _search) continue;
+                _closed[item] = _search;
+
+                var started = _came[item] < 0; // the first step out of a port goes straight on
+                for (var turn = 0; turn < 4; turn++)
+                {
+                    if (turn == 2 || (started && turn != 0)) continue;
+                    var direction = (heading + turn) & 3;
+                    var bend = 0f;
+                    if (turn != 0)
+                    {
+                        if (!request.Relaxed && !Free(node)) continue; // no corner where another arrow passes
+                        bend = _bend;
+                    }
+                    var next = Step(node, direction);
+                    if (!Passable(next, direction, request.Relaxed)) continue;
+                    Reach(request, goals, arrivals, next * 8 + direction * 2 + (done ? 1 : 0), next, cost + bend + Price(next, direction), item);
+                    if (done) continue;
+
+                    // a run with the words in the middle of it
+                    if (Across(direction))
+                    {
+                        var price = bend;
+                        var end = node;
+                        var clear = true;
+                        var stacked = false;
+                        for (var s = 0; s < across && clear; s++)
+                        {
+                            end = Step(end, direction);
+                            clear = Free(end) && (_along[end] & 1) == 0;
+                            if (!clear) break;
+                            price += Price(end, direction);
+                            stacked |= WordsBeside(end);
+                        }
+                        if (stacked) price += StackedCost;
+                        if (clear) Reach(request, goals, arrivals, end * 8 + direction * 2 + 1, end, cost + price, item);
+                    }
+                    else
+                    {
+                        var middle = next;
+                        var end = Step(middle, direction);
+                        if (!Free(middle) || (_along[middle] & 2) != 0 || !Passable(end, direction, request.Relaxed)) continue;
+                        var clear = !WordsBeside(middle);
+                        for (var s = 1; s <= reach && clear; s++)
+                        {
+                            var one = Step(middle, 0, s);
+                            var two = Step(middle, 2, s);
+                            clear = Free(one) && Free(two) && !WordsBeside(one) && !WordsBeside(two);
+                        }
+                        if (clear) Reach(request, goals, arrivals, end * 8 + direction * 2 + 1, end, cost + bend + Price(middle, direction) + Price(end, direction) + UprightWordsCost, item);
+                    }
+                }
+            }
+            return null;
+        }
+
+        private void Reach(Request request, Dictionary<int, int> goals, List<(int State, int Goal)> arrivals, int state, int node, float cost, int from)
+        {
+            if (_closed[state] == _search || (_stamp[state] == _search && _cost[state] <= cost)) return;
+            _stamp[state] = _search;
+            _cost[state] = cost;
+            _came[state] = from;
+            Push(cost + Left(request, node), state);
+
+            var heading = (state >> 1) & 3;
+            var penalty = (state & 1) == 1 ? 0 : BadgeCost;
+            if (request.To == null)
+            {
+                if (node % Width != Width - 1 || heading != 0) return;
+                arrivals.Add((state, -1));
+                Push(cost + penalty, -arrivals.Count);
+                return;
+            }
+            if (!goals.TryGetValue(node * 4 + heading, out var goal)) return;
+            // the last step into the port: nothing crosses there, the head of the arrow is seen
+            if (!request.Relaxed && !Free(node)) return;
+            arrivals.Add((state, goal));
+            Push(cost + Cell + request.To[goal].Penalty + penalty, -arrivals.Count);
+        }
+
+        private Way Walk(Request request, (int State, int Goal) arrival, float cost)
+        {
+            var way = new Way { Cost = cost, WordsWidth = request.WordsWidth, Shares = request.Relaxed };
+            var nodes = way.Nodes;
+            if (arrival.Goal >= 0) nodes.Add(request.To[arrival.Goal].Node);
+            var state = arrival.State;
+            while (true)
+            {
+                var node = state / 8;
+                nodes.Add(node);
+                var from = _came[state];
+                if (from < 0)
+                {
+                    nodes.Add(request.From[-from - 1].Node);
+                    break;
+                }
+                var before = from / 8;
+                var heading = (state >> 1) & 3;
+                var steps = Math.Abs(node % Width - before % Width) + Math.Abs(node / Width - before / Width);
+                if ((state & 1) == 1 && (from & 1) == 0)
+                {
+                    way.HasWords = true;
+                    way.WordsAt = Across(heading) ? (PointOf(node) + PointOf(before)) * 0.5f : PointOf(Step(before, heading));
+                }
+                for (var s = steps - 1; s > 0; s--) nodes.Add(Step(before, heading, s));
+                state = from;
+            }
+            nodes.Reverse();
+            // a way that goes through a point twice reads as a knot: it is searched again without the words
+            if (request.WordsWidth > 0)
+            {
+                var seen = new HashSet<int>();
+                foreach (var n in nodes)
+                    if (!seen.Add(n))
+                    {
+                        var plain = new Request { From = request.From, To = request.To, Target = request.Target, Weight = request.Weight, Relaxed = request.Relaxed, Quick = request.Quick, Limit = request.Limit };
+                        var again = Find(plain);
+                        request.Looked += plain.Looked;
+                        if (again != null) again.WordsWidth = request.WordsWidth;
+                        return again;
+                    }
+            }
+            return way;
+        }
+
+        // ── taking and giving back ──
+
+        private static void Set(int[] layer, int node, int id)
+        {
+            if (layer[node] == 0) layer[node] = id;
+        }
+
+        /// <summary>Nothing found later runs on the way or through its words.</summary>
+        public void Mark(Way way, int id)
+        {
+            var nodes = way.Nodes;
+            for (var k = 0; k < nodes.Count; k++)
+            {
+                var node = nodes[k];
+                var both = k <= 1 || k >= nodes.Count - 2 || nodes[k] - nodes[k - 1] != nodes[k + 1] - nodes[k];
+                var across = both || Math.Abs(nodes[k] - nodes[k - 1]) == 1;
+                if (both || across) Set(_across, node, id);
+                if (both || !across) Set(_down, node, id);
+            }
+            if (way.HasWords) Cover(way, id, true);
+        }
+
+        public void Unmark(Way way, int id)
+        {
+            foreach (var node in way.Nodes)
+            {
+                if (_across[node] == id) _across[node] = 0;
+                if (_down[node] == id) _down[node] = 0;
+            }
+            if (way.HasWords) Cover(way, id, false);
+        }
+
+        private void Cover(Way way, int id, bool take)
+        {
+            var r = new Rect(way.WordsAt.x - way.WordsWidth * 0.5f - 2, way.WordsAt.y - 1, way.WordsWidth + 4, 2);
+            if (!Range(r, out var i0, out var i1, out var j0, out var j1)) return;
+            for (var j = j0; j <= j1; j++)
+                for (var i = i0; i <= i1; i++)
+                {
+                    var node = j * Width + i;
+                    if (take) Set(_words, node, id);
+                    else if (_words[node] == id) _words[node] = 0;
+                }
+        }
+
+        // ── words after the way ──
+
+        // no other arrow and no other words at a point (the arrow's own line is what the words are put on)
+        private bool Own(int node, int id) =>
+            node >= 0 && !_solid[node] && (_across[node] == 0 || _across[node] == id) && (_down[node] == 0 || _down[node] == id) && (_words[node] == 0 || _words[node] == id);
+
+        private bool ClearFor(float x0, float x1, float y, int id)
+        {
+            if (x0 < _left * Cell || x1 > (_left + Width - 1) * Cell) return false;
+            if (!Range(new Rect(x0, y - 1, x1 - x0, 2), out var i0, out var i1, out var j0, out var j1)) return true;
+            for (var j = j0; j <= j1; j++)
+                for (var i = i0; i <= i1; i++)
+                    if (!Own(j * Width + i, id)) return false;
+            return true;
+        }
+
+        private bool WordsIn(float x0, float x1, float y, int id)
+        {
+            if (!Range(new Rect(x0, y - 1, x1 - x0, 2), out var i0, out var i1, out var j0, out var j1)) return false;
+            for (var j = j0; j <= j1; j++)
+                for (var i = i0; i <= i1; i++)
+                    if (_words[j * Width + i] != 0 && _words[j * Width + i] != id) return true;
+            return false;
         }
 
         /// <summary>
-        /// From a side of one obstacle to a side of another, as the corners of the way (the first point on the first, the last on the second). Null when there is none, or the budget is spent.
+        /// Puts words of this width on a way that is marked already, as near its middle as there is room: on a run across, else on an upright one. False when they fit nowhere.
         /// </summary>
-        public List<Vector2> Find(int from, int to)
+        public bool PlaceWords(Way way, float width, int id)
         {
-            if (_budget.Left <= 0 || from == to) return null;
-            var way = (_roomy ?? (_roomy = new Grid(this, Clearance))).Find(from, to);
-            if (way != null || _budget.Left <= 0) return way;
-            return (_tight ?? (_tight = new Grid(this, Tight))).Find(from, to);
+            var nodes = way.Nodes;
+            var middle = (nodes.Count - 1) * 0.5f;
+            var best = float.MaxValue;
+            var at = default(Vector2);
+            // the runs between the corners
+            var start = 0;
+            for (var k = 1; k < nodes.Count; k++)
+            {
+                if (k + 1 < nodes.Count && nodes[k + 1] - nodes[k] == nodes[k] - nodes[k - 1]) continue;
+                var a = PointOf(nodes[start]);
+                var b = PointOf(nodes[k]);
+                if (Mathf.Abs(a.y - b.y) < 0.5f)
+                {
+                    var low = Mathf.Min(a.x, b.x) + 8 + width * 0.5f;
+                    var high = Mathf.Max(a.x, b.x) - 8 - width * 0.5f;
+                    for (var x = low; x <= high + 0.01f; x += Cell * 0.5f)
+                    {
+                        var score = Mathf.Abs(start + Mathf.Abs(x - a.x) / Cell - middle);
+                        if (score >= best || !ClearFor(x - width * 0.5f - 2, x + width * 0.5f + 2, a.y, id)) continue;
+                        best = score;
+                        at = new Vector2(x, a.y);
+                    }
+                }
+                else
+                    for (var n = start + 1; n < k; n++)
+                    {
+                        var p = PointOf(nodes[n]);
+                        var score = Mathf.Abs(n - middle) + nodes.Count; // after every place on a run across
+                        var x0 = p.x - width * 0.5f - 2;
+                        var x1 = p.x + width * 0.5f + 2;
+                        if (score >= best || !ClearFor(x0, x1, p.y, id) || (width > BadgeWidth && (WordsIn(x0, x1, p.y - Cell, id) || WordsIn(x0, x1, p.y + Cell, id)))) continue;
+                        best = score;
+                        at = p;
+                    }
+                start = k;
+            }
+            if (best == float.MaxValue) return false;
+            way.HasWords = true;
+            way.WordsWidth = width;
+            way.WordsAt = at;
+            Cover(way, id, true);
+            return true;
+        }
+
+        // ── the heap ──
+
+        private void Push(float key, int item)
+        {
+            if (_count == _keys.Length)
+            {
+                Array.Resize(ref _keys, _count * 2);
+                Array.Resize(ref _items, _count * 2);
+            }
+            var at = _count++;
+            while (at > 0)
+            {
+                var parent = (at - 1) / 2;
+                if (_keys[parent] <= key) break;
+                _keys[at] = _keys[parent];
+                _items[at] = _items[parent];
+                at = parent;
+            }
+            _keys[at] = key;
+            _items[at] = item;
+        }
+
+        private int Pop()
+        {
+            var top = _items[0];
+            var key = _keys[--_count];
+            var item = _items[_count];
+            var at = 0;
+            while (true)
+            {
+                var child = at * 2 + 1;
+                if (child >= _count) break;
+                if (child + 1 < _count && _keys[child + 1] < _keys[child]) child++;
+                if (key <= _keys[child]) break;
+                _keys[at] = _keys[child];
+                _items[at] = _items[child];
+                at = child;
+            }
+            _keys[at] = key;
+            _items[at] = item;
+            return top;
+        }
+
+        // ── lines ──
+
+        /// <summary>The ends of a way and where it turns.</summary>
+        public List<Vector2> CornersOf(Way way)
+        {
+            var nodes = way.Nodes;
+            var corners = new List<Vector2> { PointOf(nodes[0]) };
+            for (var k = 1; k + 1 < nodes.Count; k++)
+                if (nodes[k + 1] - nodes[k] != nodes[k] - nodes[k - 1])
+                    corners.Add(PointOf(nodes[k]));
+            corners.Add(PointOf(nodes[nodes.Count - 1]));
+            return corners;
         }
 
         /// <summary>Does the polyline pass through a rectangle (touching its edge does not count)?</summary>
@@ -91,400 +688,66 @@ namespace Loreman.Dialogues.Editor
             return true;
         }
 
-        /// <summary>Rounds the corners of a way.</summary>
-        public static Vector2[] Rounded(IReadOnlyList<Vector2> corners, float radius)
+        // Three or more crossings a lane apart get no hops: the line would be a wave, and straight through at right angles reads well enough (no arrow ever turns where another passes).
+        private static void Lone(List<float> over)
         {
-            var points = new List<Vector2>(corners.Count * 5) { corners[0] };
-            for (var i = 1; i < corners.Count - 1; i++)
+            var kept = 0;
+            for (var first = 0; first < over.Count;)
             {
-                var corner = corners[i];
-                var before = corners[i - 1] - corner;
-                var after = corners[i + 1] - corner;
-                var r = Mathf.Min(radius, before.magnitude * 0.5f, after.magnitude * 0.5f);
-                var a = corner + before.normalized * r;
-                var b = corner + after.normalized * r;
-                for (var step = 0; step <= 4; step++)
-                {
-                    var t = step / 4f;
-                    points.Add((1 - t) * (1 - t) * a + 2 * (1 - t) * t * corner + t * t * b);
-                }
+                var end = first + 1;
+                while (end < over.Count && over[end] - over[end - 1] <= Cell + 0.5f) end++;
+                if (end - first <= 2)
+                    for (var i = first; i < end; i++) over[kept++] = over[i];
+                first = end;
             }
-            points.Add(corners[corners.Count - 1]);
-            return points.ToArray();
+            over.RemoveRange(kept, over.Count - kept);
         }
 
         /// <summary>
-        /// Ways that run on one line are moved a little apart, so that they do not read as one. A run is moved only where that takes it into no obstacle and its ends stay on the sides they
-        /// start from.
+        /// The line that is drawn for the corners of a way: the corners rounded, and a small hop where it runs across over another arrow, so that the two do not look joined.
         /// </summary>
-        public void Separate(IReadOnlyList<List<Vector2>> ways, IReadOnlyList<(int From, int To)> ends)
+        public static Vector2[] Drawn(IReadOnlyList<Vector2> corners, IReadOnlyList<Vector2> hops, float radius = 8, float hop = 6)
         {
-            const float apart = 7;
-            for (var axis = 0; axis < 2; axis++) // 0: runs along x (their y is moved), 1: along y
+            var points = new List<Vector2>(corners.Count * 6) { corners[0] };
+            var over = new List<float>();
+            for (var i = 1; i < corners.Count; i++)
             {
-                var across = 1 - axis;
-                var runs = new List<(float At, float Low, float High, int Way, int Segment)>();
-                for (var w = 0; w < ways.Count; w++)
+                var a = corners[i - 1];
+                var b = corners[i];
+                if (hops != null && Mathf.Abs(a.y - b.y) < 0.5f)
                 {
-                    var way = ways[w];
-                    for (var s = 0; way != null && s + 1 < way.Count; s++)
-                    {
-                        var a = way[s];
-                        var b = way[s + 1];
-                        if (Mathf.Abs(a[across] - b[across]) > 0.5f || Mathf.Abs(a[axis] - b[axis]) < 1) continue;
-                        runs.Add((a[across], Mathf.Min(a[axis], b[axis]), Mathf.Max(a[axis], b[axis]), w, s));
-                    }
+                    over.Clear();
+                    foreach (var h in hops)
+                        if (Mathf.Abs(h.y - a.y) < 0.5f && h.x > Mathf.Min(a.x, b.x) + hop && h.x < Mathf.Max(a.x, b.x) - hop)
+                            over.Add(h.x);
+                    over.Sort();
+                    Lone(over);
+                    var sign = b.x > a.x ? 1 : -1;
+                    if (sign < 0) over.Reverse();
+                    foreach (var x in over)
+                        for (var step = 0; step <= 4; step++)
+                        {
+                            var angle = Mathf.PI * step / 4;
+                            points.Add(new Vector2(x - sign * hop * Mathf.Cos(angle), a.y - hop * Mathf.Sin(angle)));
+                        }
                 }
-                runs.Sort((a, b) => a.At != b.At ? a.At.CompareTo(b.At) : a.Low != b.Low ? a.Low.CompareTo(b.Low) : a.Way.CompareTo(b.Way));
-                var start = 0;
-                while (start < runs.Count)
+                if (i == corners.Count - 1)
                 {
-                    var end = start + 1;
-                    while (end < runs.Count && runs[end].At - runs[start].At < 1) end++;
-                    // lanes: a run takes the first that is free where it begins
-                    var group = runs.GetRange(start, end - start);
-                    group.Sort((a, b) => a.Low != b.Low ? a.Low.CompareTo(b.Low) : a.Way.CompareTo(b.Way));
-                    var free = new List<float>();
-                    var lane = new int[group.Count];
-                    for (var i = 0; i < group.Count; i++)
-                    {
-                        var found = 0;
-                        while (found < free.Count && free[found] > group[i].Low + 4) found++;
-                        if (found == free.Count) free.Add(0);
-                        free[found] = group[i].High;
-                        lane[i] = found;
-                    }
-                    for (var i = 0; free.Count > 1 && i < group.Count; i++)
-                    {
-                        // 0, +1, -1, +2, -2: the first stays where it is
-                        var k = lane[i] % 5;
-                        var offset = (k + 1) / 2 * (k % 2 == 1 ? 1 : -1) * apart;
-                        if (offset != 0) Move(ways[group[i].Way], group[i].Segment, across, offset, ends[group[i].Way]);
-                    }
-                    start = end;
+                    points.Add(b);
+                    break;
+                }
+                var before = a - b;
+                var after = corners[i + 1] - b;
+                var r = Mathf.Min(radius, before.magnitude * 0.5f, after.magnitude * 0.5f);
+                var from = b + before.normalized * r;
+                var to = b + after.normalized * r;
+                for (var step = 0; step <= 4; step++)
+                {
+                    var t = step / 4f;
+                    points.Add((1 - t) * (1 - t) * from + 2 * (1 - t) * t * b + t * t * to);
                 }
             }
-        }
-
-        private void Move(List<Vector2> way, int segment, int across, float offset, (int From, int To) ends)
-        {
-            var a = way[segment];
-            var b = way[segment + 1];
-            a[across] += offset;
-            b[across] += offset;
-            // an end of the way slides along the side it is on, and not off it
-            if (segment == 0 && !OnSide(_obstacles[ends.From], a, across)) return;
-            if (segment + 2 == way.Count && !OnSide(_obstacles[ends.To], b, across)) return;
-            for (var i = 0; i < _obstacles.Count; i++)
-            {
-                var o = _obstacles[i];
-                var r = new Rect(o.x - 2, o.y - 2, o.width + 4, o.height + 4);
-                if (i == ends.From || i == ends.To) r = new Rect(o.x + 1, o.y + 1, o.width - 2, o.height - 2);
-                if (Crosses(a, b, r)) return;
-                if (segment > 0 && Crosses(way[segment - 1], a, r)) return;
-                if (segment + 2 < way.Count && Crosses(b, way[segment + 2], r)) return;
-            }
-            way[segment] = a;
-            way[segment + 1] = b;
-        }
-
-        private static bool OnSide(Rect rect, Vector2 point, int axis) => point[axis] >= rect.min[axis] + 5 && point[axis] <= rect.max[axis] - 5;
-
-        // where ways leave and reach the left and right side of a block: near its name
-        private static float AnchorY(Rect r) => r.yMin + Mathf.Min(r.height * 0.5f, BrainGraphModel.CardHeight * 0.5f);
-
-        private sealed class Grid
-        {
-            // right, down, left, up
-            private static readonly int[] StepX = { 1, 0, -1, 0 };
-            private static readonly int[] StepY = { 0, 1, 0, -1 };
-
-            private readonly BrainGraphRouter _owner;
-            private readonly float _clearance;
-            private readonly float[] _x;
-            private readonly float[] _y;
-            private readonly bool[] _blockedRight; // the step from (i, j) to (i + 1, j)
-            private readonly bool[] _blockedDown;
-            private readonly byte[] _usedRight;
-            private readonly byte[] _usedDown;
-            private readonly float[] _cost;
-            private readonly int[] _came;
-            private readonly int[] _stamp;
-            private int _search;
-
-            // a binary heap of what is still to be looked at
-            private float[] _keys = new float[256];
-            private int[] _items = new int[256];
-            private int _count;
-
-            public Grid(BrainGraphRouter owner, float clearance)
-            {
-                _owner = owner;
-                _clearance = clearance;
-                var xs = new List<float> { owner._bounds.xMin + 3, owner._bounds.xMax - 3 };
-                var ys = new List<float> { owner._bounds.yMin + 3, owner._bounds.yMax - 3 };
-                foreach (var o in owner._obstacles)
-                {
-                    xs.Add(o.xMin - clearance);
-                    xs.Add(o.center.x);
-                    xs.Add(o.xMax + clearance);
-                    ys.Add(o.yMin - clearance);
-                    ys.Add(AnchorY(o));
-                    ys.Add(o.yMax + clearance);
-                }
-                var middles = owner._obstacles.Count <= MidLinesUpTo;
-                _x = Lines(xs, owner._bounds.xMin, owner._bounds.xMax, middles);
-                _y = Lines(ys, owner._bounds.yMin, owner._bounds.yMax, middles);
-                var cells = _x.Length * _y.Length;
-                _blockedRight = new bool[cells];
-                _blockedDown = new bool[cells];
-                _usedRight = new byte[cells];
-                _usedDown = new byte[cells];
-                _cost = new float[cells * 4];
-                _came = new int[cells * 4];
-                _stamp = new int[cells * 4];
-                foreach (var o in owner._obstacles) Block(o);
-            }
-
-            private static float[] Lines(List<float> values, float low, float high, bool middles)
-            {
-                values.Sort();
-                var lines = new List<float>(values.Count);
-                foreach (var v in values)
-                {
-                    if (v < low || v > high || (lines.Count > 0 && v - lines[lines.Count - 1] < 0.5f)) continue;
-                    // a line in the middle of a wide gap: a second lane, and arrows that do not cling to the blocks
-                    if (middles && lines.Count > 0 && v - lines[lines.Count - 1] > 3 * Clearance) lines.Add((v + lines[lines.Count - 1]) * 0.5f);
-                    lines.Add(v);
-                }
-                return lines.ToArray();
-            }
-
-            // the first index whose line is beyond a value
-            private static int After(float[] lines, float value)
-            {
-                var at = Array.BinarySearch(lines, value);
-                if (at < 0) return ~at;
-                while (at < lines.Length && lines[at] <= value) at++;
-                return at;
-            }
-
-            private void Block(Rect o)
-            {
-                var c = _clearance - 0.5f; // a line along the clearance is open
-                float left = o.xMin - c, right = o.xMax + c, top = o.yMin - c, bottom = o.yMax + c;
-                int width = _x.Length, height = _y.Length;
-                for (var j = After(_y, top); j < height && _y[j] < bottom; j++)
-                    for (var i = Math.Max(0, After(_x, left) - 1); i + 1 < width && _x[i] < right; i++)
-                        _blockedRight[j * width + i] = true;
-                for (var i = After(_x, left); i < width && _x[i] < right; i++)
-                    for (var j = Math.Max(0, After(_y, top) - 1); j + 1 < height && _y[j] < bottom; j++)
-                        _blockedDown[j * width + i] = true;
-            }
-
-            private bool Inside(Vector2 p)
-            {
-                foreach (var o in _owner._obstacles)
-                {
-                    var c = _clearance - 0.5f;
-                    if (p.x > o.xMin - c && p.x < o.xMax + c && p.y > o.yMin - c && p.y < o.yMax + c) return true;
-                }
-                return false;
-            }
-
-            private static int Nearest(float[] lines, float value)
-            {
-                var at = Array.BinarySearch(lines, value);
-                if (at >= 0) return at;
-                at = ~at;
-                if (at >= lines.Length) return lines.Length - 1;
-                return at > 0 && value - lines[at - 1] < lines[at] - value ? at - 1 : at;
-            }
-
-            /// <summary>The four places a way may leave or reach an obstacle at: the point on the side, the grid point just outside, and the direction that leads away.</summary>
-            private IEnumerable<(Vector2 Side, int Cell, int Direction)> Ports(int obstacle)
-            {
-                var o = _owner._obstacles[obstacle];
-                var c = _clearance;
-                var y = AnchorY(o);
-                var places = new[]
-                {
-                    (new Vector2(o.xMax, y), new Vector2(o.xMax + c, y), 0),
-                    (new Vector2(o.center.x, o.yMax), new Vector2(o.center.x, o.yMax + c), 1),
-                    (new Vector2(o.xMin, y), new Vector2(o.xMin - c, y), 2),
-                    (new Vector2(o.center.x, o.yMin), new Vector2(o.center.x, o.yMin - c), 3),
-                };
-                foreach (var (side, outside, direction) in places)
-                {
-                    var i = Nearest(_x, outside.x);
-                    var j = Nearest(_y, outside.y);
-                    if (Mathf.Abs(_x[i] - outside.x) > 0.6f || Mathf.Abs(_y[j] - outside.y) > 0.6f || Inside(outside)) continue;
-                    yield return (side, j * _x.Length + i, direction);
-                }
-            }
-
-            public List<Vector2> Find(int from, int to)
-            {
-                var goals = new List<(Vector2 Side, int Cell, int Direction)>(Ports(to));
-                if (goals.Count == 0) return null;
-                var width = _x.Length;
-                _search++;
-                _count = 0;
-                var starts = new Dictionary<int, Vector2>(4);
-                foreach (var (side, cell, direction) in Ports(from))
-                {
-                    var state = cell * 4 + direction;
-                    starts[state] = side;
-                    Reach(state, 0, -1, Left(cell, goals));
-                }
-
-                while (_count > 0)
-                {
-                    if (_owner._budget.Left-- <= 0) return null;
-                    var key = _keys[0];
-                    var state = Pop();
-                    if (state < 0) // a way that has arrived: nothing left in the heap can be cheaper
-                    {
-                        var arrived = -state - 1;
-                        var goal = goals.Find(g => g.Cell == arrived / 4);
-                        return Walk(arrived, starts, goal.Side);
-                    }
-                    var cell = state / 4;
-                    var heading = state & 3;
-                    var cost = _cost[state];
-                    if (key > cost + Left(cell, goals) + 0.01f) continue; // reached cheaper since
-
-                    foreach (var goal in goals)
-                    {
-                        if (goal.Cell != cell) continue;
-                        var into = (goal.Direction + 2) & 3;
-                        if (heading == goal.Direction) continue; // it would turn back on itself
-                        Push(cost + (heading == into ? 0 : BendCost), -state - 1);
-                    }
-
-                    var i = cell % width;
-                    var j = cell / width;
-                    for (var direction = 0; direction < 4; direction++)
-                    {
-                        if (direction == ((heading + 2) & 3)) continue;
-                        var ni = i + StepX[direction];
-                        var nj = j + StepY[direction];
-                        if (ni < 0 || nj < 0 || ni >= width || nj >= _y.Length) continue;
-                        var next = nj * width + ni;
-                        var across = direction == 0 || direction == 2;
-                        var step = across ? Math.Min(cell, next) : -1;
-                        var down = across ? -1 : Math.Min(cell, next);
-                        if (across ? _blockedRight[step] : _blockedDown[down]) continue;
-                        var length = across ? Mathf.Abs(_x[ni] - _x[i]) : Mathf.Abs(_y[nj] - _y[j]);
-                        var more = length;
-                        if (direction != heading) more += BendCost;
-                        if (across ? _usedRight[step] > 0 : _usedDown[down] > 0) more += length * AlongCost;
-                        // a way that goes the other way through this point is crossed
-                        if (direction == heading && (across ? _usedDown[cell] > 0 : _usedRight[cell] > 0)) more += CrossCost;
-                        Reach(next * 4 + direction, cost + more, state, Left(next, goals));
-                    }
-                }
-                return null;
-            }
-
-            // roughly what is still to be paid from here: the straight way there, and the bend it needs when the goal is neither level with nor above or below this point
-            private float Left(int cell, List<(Vector2 Side, int Cell, int Direction)> goals)
-            {
-                var width = _x.Length;
-                var x = _x[cell % width];
-                var y = _y[cell / width];
-                var least = float.MaxValue;
-                foreach (var goal in goals)
-                {
-                    var dx = Mathf.Abs(_x[goal.Cell % width] - x);
-                    var dy = Mathf.Abs(_y[goal.Cell / width] - y);
-                    least = Mathf.Min(least, dx + dy + (dx > 0.5f && dy > 0.5f ? BendCost : 0));
-                }
-                return least * Eagerness;
-            }
-
-            private void Reach(int state, float cost, int from, float left)
-            {
-                if (_stamp[state] == _search && _cost[state] <= cost) return;
-                _stamp[state] = _search;
-                _cost[state] = cost;
-                _came[state] = from;
-                Push(cost + left, state);
-            }
-
-            private List<Vector2> Walk(int state, Dictionary<int, Vector2> starts, Vector2 end)
-            {
-                var width = _x.Length;
-                var cells = new List<int>();
-                var s = state;
-                while (true)
-                {
-                    cells.Add(s / 4);
-                    if (_came[s] < 0) break;
-                    s = _came[s];
-                }
-                cells.Reverse();
-                for (var k = 1; k < cells.Count; k++)
-                {
-                    var low = Math.Min(cells[k - 1], cells[k]);
-                    var used = Math.Abs(cells[k] - cells[k - 1]) == 1 && cells[k] / width == cells[k - 1] / width ? _usedRight : _usedDown;
-                    if (used[low] < byte.MaxValue) used[low]++;
-                }
-
-                var points = new List<Vector2> { starts[s] };
-                foreach (var cell in cells) points.Add(new Vector2(_x[cell % width], _y[cell / width]));
-                points.Add(end);
-                // only the corners
-                for (var k = points.Count - 2; k > 0; k--)
-                {
-                    var a = points[k - 1];
-                    var b = points[k];
-                    var c = points[k + 1];
-                    if ((Mathf.Abs(a.x - b.x) < 0.5f && Mathf.Abs(b.x - c.x) < 0.5f) || (Mathf.Abs(a.y - b.y) < 0.5f && Mathf.Abs(b.y - c.y) < 0.5f)) points.RemoveAt(k);
-                }
-                return points;
-            }
-
-            private void Push(float key, int item)
-            {
-                if (_count == _keys.Length)
-                {
-                    Array.Resize(ref _keys, _count * 2);
-                    Array.Resize(ref _items, _count * 2);
-                }
-                var at = _count++;
-                while (at > 0)
-                {
-                    var parent = (at - 1) / 2;
-                    if (_keys[parent] <= key) break;
-                    _keys[at] = _keys[parent];
-                    _items[at] = _items[parent];
-                    at = parent;
-                }
-                _keys[at] = key;
-                _items[at] = item;
-            }
-
-            private int Pop()
-            {
-                var top = _items[0];
-                var key = _keys[--_count];
-                var item = _items[_count];
-                var at = 0;
-                while (true)
-                {
-                    var child = at * 2 + 1;
-                    if (child >= _count) break;
-                    if (child + 1 < _count && _keys[child + 1] < _keys[child]) child++;
-                    if (key <= _keys[child]) break;
-                    _keys[at] = _keys[child];
-                    _items[at] = _items[child];
-                    at = child;
-                }
-                _keys[at] = key;
-                _items[at] = item;
-                return top;
-            }
+            return points.ToArray();
         }
     }
 }

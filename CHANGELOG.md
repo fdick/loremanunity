@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0
+
+- **The arrows of the Brain Monitor's graph were laid out anew, so that each can be followed and each label is unambiguous.**
+  - **Ports and lanes.** Every arrow end has an attachment point of its own, at least 16 px from the next (a block with many arrows is taller); arrows run in lanes at least 16 px apart, in straight runs with rounded corners, never on one another. A small **hop** marks where one goes over another.
+  - **Words on the line.** The label sits on its own arrow, framed in its colour, and covers no other label, block or line. Where there is no room a **lettered badge** stands on the arrow, with the words in the list. Long conditions are cut short; the tooltip has the whole sentence.
+  - **One line per pair and direction.** Several transitions from one state to another are one arrow marked **×3**; the tooltip and the panel list them. The way back is an arrow of its own.
+  - **Read on demand.** Point at (or pick) a state or an arrow: its arrows and the blocks they join are lit, the rest turn very faint. With **Focus**, what cannot happen now is barely visible.
+  - **Connections.** The *Why* panel lists the arrows into and out of the picked state as *From → To · when …* (and *All connections* when nothing is picked); click a row to light that arrow.
+- **States may stand farther apart than in Loreman:** the order, rows and columns are kept, gaps grow where arrows and words need room, frames grow around their own arrows, states drawn on top of each other are pulled apart, and absurdly large gaps are closed up.
+- The layout is made once for a program and its places. Measured (Editor, i7-13700KF, once): the brain of 1001 states, the model 160 ms; a level of 150 states with 400 arrows between any of them 1.4 s (past a budget the search gets quicker and less picky, under the same rules: no arrow becomes a curve through blocks any more). Such a level is only readable arrow by arrow, by pointing.
+- Not tested here: the window by hand in a real editor (pointing, clicking the list, tooltips), Play Mode with a real scene, the light skin. The pictures that were looked at were drawn offscreen by an editor panel in the dark skin.
+
 ## 0.21.0
 
 - **The Brain Monitor shows names instead of ids.** Quests (and quest chains, items, dialogues, speakers, markers, NPCs, lines) are named in the *Why* panel, in the labels and tooltips of the arrows, in the payload of waiting events, in the memory, and on the actions of the states: a state now also says what its action acts on (*StartChain “The lost ring”*, with every argument in the tooltip). The names come from the imported catalogs, in the language of the project, are read once and again after an import. An id no catalog has, or that two catalogs name differently, is shown by its first 8 characters, as before. A memory box shows the name and turns into the id while it has the focus.

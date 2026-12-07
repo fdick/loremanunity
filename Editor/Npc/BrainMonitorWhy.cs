@@ -64,6 +64,20 @@ namespace Loreman.Dialogues.Editor
         public void Header(string text) => Rows.Add(new BrainWhyRow { IsHeader = true, Title = text });
     }
 
+    /// <summary>A row of the list of connections: one transition in words.</summary>
+    internal sealed class BrainConnectionRow
+    {
+        public int Transition;
+
+        /// <summary>What marks it on the graph where its words are not: the letter of its badge, or the “×3” of a line it shares; empty else.</summary>
+        public string Badge = string.Empty;
+
+        /// <summary>“From → To · when …”.</summary>
+        public string Text = string.Empty;
+
+        public override string ToString() => (Badge.Length > 0 ? "[" + Badge + "] " : string.Empty) + Text;
+    }
+
     /// <summary>
     /// “Why does it not go there?” in sentences, from what the NPC recorded (<see cref="NpcInspector"/>): nothing is worked out again. For the states the NPC is in: what can happen next, in the
     /// order it is checked. For any other state: the arrows that lead to it and what each of them waits for.
@@ -71,6 +85,18 @@ namespace Loreman.Dialogues.Editor
     internal static class BrainWhy
     {
         // ── one arrow ──
+
+        /// <summary>An arrow of the graph in words, with the whole of what it waits for.</summary>
+        public static BrainConnectionRow Connection(BrainProgram program, BrainGraphEdge edge, NpcTransitionInfo info)
+        {
+            var from = edge.From.Kind == BrainGraphNodeKind.AnyState ? "At any time" + (edge.From.State == 0 ? string.Empty : " in " + Name(program, edge.From.State)) : Name(program, edge.From.State);
+            var to = edge.To.Kind == BrainGraphNodeKind.Back ? "Back" : Name(program, edge.To.State);
+            return new BrainConnectionRow
+            {
+                Transition = edge.Transition, Badge = edge.Link.Badge ? edge.Link.Letter : edge.Link.Edges.Count > 1 ? "×" + edge.Link.Edges.Count : string.Empty,
+                Text = from + " → " + to + (info == null ? string.Empty : " · " + When(info)),
+            };
+        }
 
         /// <summary>What the arrow waits for, as the designer drew it.</summary>
         public static string When(NpcTransitionInfo t)

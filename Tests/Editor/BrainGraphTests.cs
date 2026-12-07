@@ -205,17 +205,23 @@ namespace Loreman.Dialogues.Tests
         {
             var built = Load("npc.lorebuild");
             var beggar = built.Graph(0x404);
-            Assert.AreEqual(new Vector2(340, 40), Offset(beggar, "Sit", "Beg"), "exactly as drawn: nothing here is bigger than a card");
+            var drawn = Offset(beggar, "Sit", "Beg"); // drawn at (340, 40) from it: moved apart for the words of the arrow, if at all
+            Assert.That(drawn.x, Is.InRange(336, 480));
+            Assert.That(drawn.y, Is.InRange(32, 48));
             Assert.AreEqual(1, beggar.PlacedLevels);
             Assert.AreEqual(0, beggar.ArrangedLevels);
 
             var guard = built.Graph(0x401);
             Assert.AreEqual(BrainGraphNodeKind.Frame, At(guard, "Patrol").Kind);
             Assert.AreEqual("sub-brain", At(guard, "Patrol").Subtitle);
-            // the sub-brain's own canvas, inside the frame
-            Assert.AreEqual(new Vector2(340, 0), Offset(guard, "Patrol/Go out", "Patrol/Rest"));
-            Assert.AreEqual(new Vector2(680, 0), Offset(guard, "Patrol/Go out", "Patrol/Go back"));
-            Assert.AreEqual(new Vector2(1020, -40), Offset(guard, "Patrol/Go out", "Patrol/Done"));
+            // the sub-brain's own canvas, inside the frame: a row stays a row, in its order, and what was higher stays higher
+            Assert.AreEqual(0, Offset(guard, "Patrol/Go out", "Patrol/Rest").y);
+            Assert.AreEqual(0, Offset(guard, "Patrol/Go out", "Patrol/Go back").y);
+            Assert.Greater(At(guard, "Patrol/Rest").Rect.xMin, At(guard, "Patrol/Go out").Rect.xMax);
+            Assert.Greater(At(guard, "Patrol/Go back").Rect.xMin, At(guard, "Patrol/Rest").Rect.xMax);
+            Assert.Greater(At(guard, "Patrol/Done").Rect.xMin, At(guard, "Patrol/Go back").Rect.xMax);
+            Assert.Less(At(guard, "Patrol/Done").Rect.y, At(guard, "Patrol/Go back").Rect.y);
+            Assert.Greater(At(guard, "Patrol/Tired").Rect.y, At(guard, "Patrol/Go back").Rect.y);
             // what was right of the frame's card moved right by what the frame grew; what shared a column still does
             Assert.Greater(At(guard, "Sleep").Rect.xMin, At(guard, "Patrol").Rect.xMax);
             Assert.AreEqual(At(guard, "Sleep").Rect.x, At(guard, "Shout").Rect.x);
@@ -253,12 +259,13 @@ namespace Loreman.Dialogues.Tests
             // Sleep is below Patrol for the warden, and to the right for the heir that moved its copy
             Assert.AreEqual(At(warden, "Patrol").Rect.x, At(warden, "Sleep").Rect.x);
             Assert.AreEqual(At(early, "Pause").Rect.x, At(early, "Sleep").Rect.x);
-            Assert.AreEqual(At(humming, "Pause").Rect.xMax - At(humming, "Pause").Rect.width + 360, At(humming, "Hum").Rect.x);
+            Assert.Greater(At(humming, "Hum").Rect.xMin, At(humming, "Pause").Rect.xMax);
             Assert.AreEqual(-1, humming.Program.FindState("Gossip"));
             // sub-brains in sub-brains: frames in frames
             Assert.AreEqual(BrainGraphNodeKind.Frame, At(warden, "Patrol/Out").Kind);
             Assert.AreEqual(2, At(warden, "Patrol/Out/Walk").Depth);
-            Assert.AreEqual(new Vector2(320, 0), Offset(warden, "Patrol/Out/Walk", "Patrol/Out/Linger"));
+            Assert.AreEqual(0, Offset(warden, "Patrol/Out/Walk", "Patrol/Out/Linger").y);
+            Assert.Greater(At(warden, "Patrol/Out/Linger").Rect.xMin, At(warden, "Patrol/Out/Walk").Rect.xMax);
             foreach (var graph in new[] { warden, early, humming, built.Graph(0x7504), built.Graph(0x7506) }) AssertTidy(graph);
         }
 
@@ -307,7 +314,7 @@ namespace Loreman.Dialogues.Tests
         }
 
         [Test]
-        public void States_all_in_one_spot_are_arranged_states_on_top_of_each_other_stay_so_and_a_state_without_a_place_goes_below()
+        public void States_all_in_one_spot_are_arranged_states_on_top_of_each_other_are_pulled_apart_and_a_state_without_a_place_goes_below()
         {
             var b = new BrainBuilder("spots");
             var a = b.State("A");
@@ -325,12 +332,13 @@ namespace Loreman.Dialogues.Tests
 
             var heaped = BrainGraphModel.Build(program, new Dictionary<long, Vector2> { [Key("A")] = new Vector2(0, 0), [Key("B")] = new Vector2(0, 0), [Key("C")] = new Vector2(10, 10) });
             Assert.AreEqual((1, 0), (heaped.PlacedLevels, heaped.ArrangedLevels));
-            Assert.AreEqual(new Vector2(10, 10), Offset(heaped, "A", "C"));
-            AssertTidy(heaped, false);
+            AssertTidy(heaped);
             Assert.AreEqual(2, heaped.Edges.Count);
+            AssertReadable(heaped, "heaped");
 
             var part = BrainGraphModel.Build(program, new Dictionary<long, Vector2> { [Key("A")] = new Vector2(0, 0), [Key("B")] = new Vector2(400, 0) });
-            Assert.AreEqual(new Vector2(400, 0), Offset(part, "A", "B"));
+            Assert.AreEqual(0, Offset(part, "A", "B").y);
+            Assert.That(Offset(part, "A", "B").x, Is.InRange(392, 480));
             Assert.Greater(At(part, "C").Rect.yMin, At(part, "A").Rect.yMax);
             AssertTidy(part);
 
@@ -340,7 +348,9 @@ namespace Loreman.Dialogues.Tests
             view.Show(far);
             view.Refresh();
             view.FrameAll();
-            Assert.AreEqual(BrainGraphView.MinZoom, view.Zoom);
+            Assert.Less(far.Size.x, 4000, "what is absurdly far apart is drawn closer");
+            Assert.Less(far.Size.y, 4000);
+            AssertReadable(far, "far");
         }
 
         // ── what it shows of an NPC ──
@@ -747,7 +757,7 @@ namespace Loreman.Dialogues.Tests
                     if (node.Hidden) continue;
                     // (the words of a failure are made only when there is one: there are a million pairs here)
                     var inner = Shrunk(node.Rect, 1);
-                    if (BrainGraphRouter.Crosses(edge.Line, inner) || BrainGraphRouter.Crosses(edge.Path, inner))
+                    if (BrainGraphLattice.Crosses(edge.Line, inner) || BrainGraphLattice.Crosses(edge.Path, inner))
                         Assert.Fail(what + ": " + edge + " goes through " + node + " " + node.Rect + ": " + string.Join(" ", edge.Path));
                     if (edge.Chip && chipsClear && edge.ChipRect.Overlaps(inner))
                         Assert.Fail(what + ": the chip of " + edge + " lies on " + node);
@@ -845,9 +855,12 @@ namespace Loreman.Dialogues.Tests
             var watch = Stopwatch.StartNew();
             var graph = BrainGraphModel.Build(program, places);
             var seconds = watch.Elapsed.TotalSeconds;
-            UnityEngine.Debug.Log($"dense level: {graph.Edges.Count} arrows, {graph.Edges.Count(e => e.Routed)} routed, {graph.Edges.Count(e => e.Chip)} chips, {seconds * 1000:0} ms");
+            UnityEngine.Debug.Log($"dense level: {graph.Edges.Count} arrows, {graph.Links.Count(l => l.Routed)} lines routed, {graph.Links.Count(l => l.Chip)} chips, {graph.Links.Count(l => l.Badge)} badges, {seconds * 1000:0} ms");
             Assert.Less(seconds, 4);
             Assert.AreEqual(program.TransitionCount, graph.Edges.Count);
+            // past the budget of the careful search the rules still hold: no line through a block, on another, or with words on something
+            AssertReadable(graph, "dense");
+            AssertAround(graph, "dense");
         }
 
         [Test]
@@ -905,6 +918,375 @@ namespace Loreman.Dialogues.Tests
             Assert.AreSame(edge, graph.EdgeAt(edge.Path[edge.Path.Length / 2], 3), "the line that is shown can be hovered");
         }
 
+        // ── every arrow can be read ──
+
+        private const float Lane = BrainGraphLattice.Cell - 0.1f;
+
+        private static Rect OfBlock(BrainGraphNode node) => node.Rect;
+
+        // is a point on the line through the corners of a way
+        private static bool OnLine(Vector2[] corners, Vector2 point)
+        {
+            for (var i = 1; i < corners.Length; i++)
+            {
+                var a = corners[i - 1];
+                var b = corners[i];
+                if (point.x >= Mathf.Min(a.x, b.x) - 0.6f && point.x <= Mathf.Max(a.x, b.x) + 0.6f && point.y >= Mathf.Min(a.y, b.y) - 0.6f && point.y <= Mathf.Max(a.y, b.y) + 0.6f) return true;
+            }
+            return false;
+        }
+
+        // The rules a graph is read by: every end has a place of its own, no two lines run on or right beside each other, every line has its words on itself and clear of everything else.
+        private static void AssertReadable(BrainGraphModel graph, string what)
+        {
+            var program = graph.Program;
+            var ends = new List<(Vector2 At, string Of)>();
+            var runs = new List<(bool Across, float At, float Low, float High, int Link)>();
+            var words = new List<(Rect Rect, int Link)>();
+            var links = graph.Links;
+            var pairs = new HashSet<(BrainGraphNode, BrainGraphNode)>();
+            Assert.AreEqual(graph.Edges.Count, links.Sum(l => l.Edges.Count), what + ": every transition is on one line");
+            for (var n = 0; n < links.Count; n++)
+            {
+                var link = links[n];
+                var name = what + ": " + link;
+                if (!pairs.Add((link.From, link.To))) Assert.Fail(name + " is drawn twice: transitions between one pair in one direction share a line");
+                if (link.Edges.Any(e => e.From != link.From || e.To != link.To || e.Link != link)) Assert.Fail(name + " holds a transition of another pair");
+                if (link.Words.Length == 0) Assert.Fail(name + " has nothing written on it");
+                if (link.Chip)
+                {
+                    ends.Add((link.From.Kind == BrainGraphNodeKind.AnyState ? link.ChipLine[1] : link.ChipLine[0], name));
+                    words.Add((link.ChipRect, n));
+                    continue;
+                }
+                if (!link.Routed || link.Shares) Assert.Fail(name + " found no way of its own (routed " + link.Routed + ", shares " + link.Shares + ")");
+                var corners = link.Corners;
+                ends.Add((corners[0], name + " (start)"));
+                ends.Add((corners[corners.Length - 1], name + " (end)"));
+                for (var i = 1; i < corners.Length; i++)
+                {
+                    var a = corners[i - 1];
+                    var b = corners[i];
+                    var across = Mathf.Abs(a.y - b.y) < 0.5f;
+                    if (!across && Mathf.Abs(a.x - b.x) >= 0.5f) Assert.Fail(name + " runs at a slant: " + a + " " + b);
+                    runs.Add(across ? (true, a.y, Mathf.Min(a.x, b.x), Mathf.Max(a.x, b.x), n) : (false, a.x, Mathf.Min(a.y, b.y), Mathf.Max(a.y, b.y), n));
+                }
+                if (link.WordsWidth <= 0) Assert.Fail(name + " has no place for its words");
+                if (!OnLine(corners, link.LabelAt)) Assert.Fail(name + ": its words are not on it: " + link.LabelAt + " " + string.Join(" ", corners));
+                if (link.Badge && (link.Words != link.Letter || link.WordsWidth > BrainGraphLattice.BadgeWidth)) Assert.Fail(name + " has a badge without its letter");
+                words.Add((link.WordsRect, n));
+            }
+            foreach (var start in graph.Starts) ends.Add((start.To, what + ": a start"));
+            Assert.AreEqual(links.Count(l => l.Badge), links.Where(l => l.Badge).Select(l => l.Letter).Distinct().Count(), what + ": letters are told apart");
+
+            ends.Sort((a, b) => a.At.x.CompareTo(b.At.x));
+            for (var i = 0; i < ends.Count; i++)
+                for (var j = i + 1; j < ends.Count && ends[j].At.x - ends[i].At.x < Lane; j++)
+                    if (Vector2.Distance(ends[i].At, ends[j].At) < Lane) Assert.Fail(ends[i].Of + " and " + ends[j].Of + " attach at " + ends[i].At + " " + ends[j].At);
+
+            foreach (var across in new[] { true, false })
+            {
+                var of = runs.Where(r => r.Across == across).OrderBy(r => r.At).ToList();
+                for (var i = 0; i < of.Count; i++)
+                    for (var j = i + 1; j < of.Count && of[j].At - of[i].At < Lane; j++)
+                    {
+                        var a = of[i];
+                        var b = of[j];
+                        if (a.Link != b.Link && Mathf.Min(a.High, b.High) - Mathf.Max(a.Low, b.Low) > -Lane)
+                            Assert.Fail(what + ": " + links[a.Link] + " and " + links[b.Link] + " run together " + (across ? "across at " : "upright at ") + a.At + " " + b.At);
+                    }
+            }
+
+            var blocks = graph.Blocks.Concat(graph.Frames).Where(x => !x.Hidden).ToList();
+            var sorted = words.OrderBy(w => w.Rect.x).ToList();
+            for (var i = 0; i < sorted.Count; i++)
+            {
+                var (rect, n) = sorted[i];
+                var link = links[n];
+                var inner = Shrunk(rect, 0.5f);
+                for (var j = i + 1; j < sorted.Count && sorted[j].Rect.x < rect.xMax; j++)
+                    if (inner.Overlaps(Shrunk(sorted[j].Rect, 0.5f))) Assert.Fail(what + ": the words of " + link + " and " + links[sorted[j].Link] + " cover each other " + rect + " " + sorted[j].Rect);
+                var around = Around(program, link.From);
+                around.UnionWith(Around(program, link.To));
+                foreach (var node in blocks)
+                {
+                    // a frame around an end holds the words of what is inside it
+                    if (node.Kind == BrainGraphNodeKind.Frame && around.Contains(node.State) && node != link.From && node != link.To) continue;
+                    if (node.Kind == BrainGraphNodeKind.Frame && node.Rect.Contains(rect.min) && node.Rect.Contains(rect.max)) continue;
+                    if (inner.Overlaps(OfBlock(node))) Assert.Fail(what + ": the words of " + link + " lie on " + node + " " + rect + " " + node.Rect);
+                }
+                foreach (var run in runs)
+                {
+                    if (run.Link == n) continue;
+                    var line = run.Across ? Rect.MinMaxRect(run.Low, run.At - 0.5f, run.High, run.At + 0.5f) : Rect.MinMaxRect(run.At - 0.5f, run.Low, run.At + 0.5f, run.High);
+                    if (inner.Overlaps(line)) Assert.Fail(what + ": " + links[run.Link] + " passes through the words of " + link + " " + rect);
+                }
+            }
+        }
+
+        [Test]
+        public void Every_arrow_of_the_builds_has_ports_a_lane_and_words_of_its_own()
+        {
+            foreach (var file in new[] { "npc.lorebuild", "npc-stage7.lorebuild", "npc-stage7-edited.lorebuild", "npc-stage7-limits.lorebuild" })
+            {
+                var built = Load(file);
+                var seen = new HashSet<BrainProgram>();
+                foreach (var npc in built.Data.Npcs)
+                {
+                    if (!seen.Add(npc.Program)) continue;
+                    AssertReadable(BrainGraphModel.Build(npc.Program, built.Layout.For(npc.Id, npc.Program, out _)), file + " " + npc.Program.Name);
+                    if (npc.Program.StateCount < 100) AssertReadable(BrainGraphModel.Build(npc.Program), file + " " + npc.Program.Name + " arranged");
+                }
+            }
+            AssertReadable(Crowded(360, 220), "roomy");
+            AssertReadable(Crowded(268, 90), "tight");
+            AssertReadable(Crowded(40, 20), "heaped crowd");
+        }
+
+        // states strewn over a grid, with arrows between any of them: there and back, several for one pair, to themselves, “any time” and “back”, one composite with states of its own
+        private static BrainGraphModel Random(int seed)
+        {
+            var random = new System.Random(seed);
+            var b = new BrainBuilder("random" + seed);
+            var go = b.Memory("go", false);
+            var memory = b.Memory("somethingWithALongName", 1);
+            var count = random.Next(5, 17);
+            var states = new List<NpcStateBuilder>();
+            var frame = random.Next(count);
+            for (var i = 0; i < count; i++)
+            {
+                if (i != frame)
+                {
+                    states.Add(b.Probe("S" + i));
+                    continue;
+                }
+                var level = b.Composite("S" + i);
+                var one = level.Probe("One");
+                var two = level.Probe("Two");
+                one.OnSuccess(two);
+                two.OnSuccess(one);
+                one.To(two).When(NpcWhen.True(go));
+                level.Start(one);
+                states.Add(level);
+            }
+            var events = Enumerable.Range(0, 4).Select(i => new NpcEventType("Something" + new string('x', i * 6))).ToArray();
+            var arrows = random.Next(count, count * 3);
+            for (var i = 0; i < arrows; i++)
+            {
+                var from = states[random.Next(count)];
+                var to = states[random.Next(count)];
+                switch (random.Next(4))
+                {
+                    case 0: from.To(to).When(NpcWhen.True(go)); break;
+                    case 1: from.To(to).When(NpcWhen.GreaterOrEqual(memory, i)); break;
+                    case 2: from.To(to).On(events[random.Next(events.Length)]); break;
+                    default:
+                        from.To(to).When(NpcWhen.True(go));
+                        to.To(from).When(NpcWhen.True(go));
+                        break;
+                }
+            }
+            for (var i = random.Next(3); i > 0; i--) b.Any(states[random.Next(count)]).On(events[0]);
+            if (random.Next(2) == 0) states[random.Next(count)].OnFinished(BrainBuilder.Back);
+            b.Start(states[0]);
+            var program = b.Build();
+            var places = new Dictionary<long, Vector2>();
+            var columns = random.Next(2, 6);
+            for (var i = 0; i < count; i++)
+                places[program.State(program.FindState("S" + i)).Key] = new Vector2(i % columns * 340 + random.Next(120), i / columns * 190 + random.Next(70));
+            return BrainGraphModel.Build(program, random.Next(5) == 0 ? null : places);
+        }
+
+        [Test]
+        public void Random_graphs_keep_the_same_rules()
+        {
+            var badges = 0;
+            var lines = 0;
+            for (var seed = 1; seed <= 40; seed++)
+            {
+                var graph = Random(seed);
+                AssertReadable(graph, "seed " + seed);
+                AssertAround(graph, "seed " + seed);
+                AssertTidy(graph);
+                badges += graph.Links.Count(l => l.Badge);
+                lines += graph.Links.Count;
+            }
+            UnityEngine.Debug.Log($"random graphs: {lines} lines, {badges} badges");
+            Assert.Less(badges, lines / 20, "words nearly always fit on their lines");
+        }
+
+        [Test]
+        public void Transitions_of_one_pair_in_one_direction_are_one_line_with_a_count_and_the_way_back_is_a_line_of_its_own()
+        {
+            var b = new BrainBuilder("pairs");
+            var go = b.Memory("go", false);
+            var walk = b.Probe("Walk");
+            var rest = b.Probe("Rest");
+            walk.To(rest).On(Shout);
+            walk.OnSuccess(rest);
+            walk.To(rest).When(NpcWhen.True(go));
+            rest.OnSuccess(walk);
+            b.Start(walk);
+            var rig = new NpcRig();
+            var npc = rig.Spawn(b);
+            npc.Observe = true;
+            rig.Tick();
+            var graph = BrainGraphModel.Build(npc.Program, null, i => NpcInspector.Transition(npc, i).Condition);
+            AssertReadable(graph, "pairs");
+
+            Assert.AreEqual(4, graph.Edges.Count);
+            Assert.AreEqual(2, graph.Links.Count);
+            var there = graph.Links.Single(l => l.From.Title == "Walk");
+            var back = graph.Links.Single(l => l.From.Title == "Rest");
+            Assert.AreEqual(3, there.Edges.Count);
+            Assert.AreEqual("×3", there.Words);
+            Assert.AreEqual("success", back.Words);
+
+            var rows = graph.Connections(npc.Program.FindState("Walk")).Select(e => BrainWhy.Connection(npc.Program, e, NpcInspector.Transition(npc, e.Transition)).ToString()).ToList();
+            Assert.AreEqual(4, rows.Count);
+            CollectionAssert.Contains(rows, "[×3] Walk → Rest · on Shout");
+            CollectionAssert.Contains(rows, "[×3] Walk → Rest · when it succeeds");
+            CollectionAssert.Contains(rows, "[×3] Walk → Rest · if go == true");
+            Assert.AreEqual("Rest → Walk · when it succeeds", rows[3], "the way in comes after the ways out");
+
+            var view = new BrainGraphView { FixedSize = new Vector2(1200, 700), Clock = () => 0, Describe = e => "one " + e.Transition };
+            view.Show(graph);
+            Apply(graph, npc);
+            view.Refresh();
+            view.SetView(Vector2.zero, 1);
+            var tip = view.ArrowTooltip(there.LabelAt, view);
+            StringAssert.StartsWith("3 transitions drawn as one line", tip);
+            foreach (var edge in there.Edges) StringAssert.Contains("one " + edge.Transition, tip);
+        }
+
+        [Test]
+        public void An_arrow_to_an_exit_further_out_leaves_the_frames_around_its_state()
+        {
+            var b = new BrainBuilder("nested");
+            var given = b.ExitFailure("Given up");
+            var job = b.Composite("Job");
+            var fetch = job.Composite("Fetch");
+            var walk = fetch.Probe("Walk");
+            var take = fetch.Probe("Take");
+            walk.OnSuccess(take);
+            walk.OnFailure(given);
+            take.OnFailure(given);
+            take.To(take).On(Shout);
+            fetch.Start(walk);
+            var bring = job.Probe("Bring");
+            fetch.OnSuccess(bring);
+            bring.OnSuccess(fetch);
+            job.Start(fetch);
+            b.Start(job);
+            var graph = BrainGraphModel.Build(b.Build());
+            AssertReadable(graph, "nested");
+            AssertAround(graph, "nested");
+            var out0 = graph.Links.Single(l => l.From.Title == "Walk" && l.To.Title == "Given up");
+            Assert.IsTrue(At(graph, "Job/Fetch/Walk").Rect.Contains(out0.Corners[0]) || OnSide(At(graph, "Job/Fetch/Walk").Rect, out0.Corners[0]), "it starts at its state");
+            Assert.IsTrue(OnSide(At(graph, "Given up").Rect, out0.Corners[out0.Corners.Length - 1]), "and ends at the exit");
+            var loop = graph.Links.Single(l => l.From == l.To);
+            Assert.IsTrue(OnSide(loop.From.Rect, loop.Corners[0]) && OnSide(loop.From.Rect, loop.Corners[loop.Corners.Length - 1]));
+        }
+
+        private static bool OnSide(Rect r, Vector2 p) =>
+            p.x >= r.xMin - 0.5f && p.x <= r.xMax + 0.5f && p.y >= r.yMin - 0.5f && p.y <= r.yMax + 0.5f
+            && (Mathf.Abs(p.x - r.xMin) < 0.5f || Mathf.Abs(p.x - r.xMax) < 0.5f || Mathf.Abs(p.y - r.yMin) < 0.5f || Mathf.Abs(p.y - r.yMax) < 0.5f);
+
+        [Test]
+        public void Where_there_is_no_room_for_words_on_a_line_a_badge_goes_on_it()
+        {
+            var lattice = new BrainGraphLattice(0, 0, 20, 12);
+            var left = new Rect(16, 48, 64, 80);
+            var right = new Rect(176, 48, 64, 80);
+            lattice.BlockWithPorts(left);
+            lattice.BlockWithPorts(right);
+            var way = lattice.Find(new BrainGraphLattice.Request
+            {
+                From = lattice.PortsOf(left, (side, p) => side == 0 ? 0 : 1000), To = lattice.PortsOf(right, (side, p) => side == 2 ? 0 : 1000), Target = right, WordsWidth = 400,
+            });
+            Assert.IsNotNull(way);
+            Assert.IsFalse(way.HasWords, "words wider than the canvas fit nowhere");
+            lattice.Mark(way, 1);
+            Assert.IsFalse(lattice.PlaceWords(way, 400, 1));
+            Assert.IsTrue(lattice.PlaceWords(way, BrainGraphLattice.BadgeWidth, 1));
+            var corners = lattice.CornersOf(way);
+            Assert.AreEqual(2, corners.Count, "straight across");
+            Assert.IsTrue(OnLine(corners.ToArray(), way.WordsAt));
+        }
+
+        [Test]
+        public void A_hop_is_drawn_where_one_line_goes_over_another_but_not_a_wave_over_many()
+        {
+            var corners = new[] { new Vector2(0, 0), new Vector2(320, 0) };
+            var lone = BrainGraphLattice.Drawn(corners, new[] { new Vector2(64, 0), new Vector2(160, 0) });
+            Assert.AreEqual(-6, lone.Min(p => p.y), 0.01f);
+            var many = BrainGraphLattice.Drawn(corners, new[] { new Vector2(64, 0), new Vector2(80, 0), new Vector2(96, 0), new Vector2(112, 0) });
+            Assert.AreEqual(2, many.Length, "straight through");
+        }
+
+        [Test]
+        public void Pointing_at_a_state_or_an_arrow_lights_its_arrows_and_picking_one_keeps_it_lit()
+        {
+            var rig = new NpcRig();
+            var npc = rig.Spawn(Guard());
+            npc.Observe = true;
+            rig.Tick();
+            var graph = BrainGraphModel.Build(npc.Program);
+            var view = new BrainGraphView { FixedSize = new Vector2(1600, 900), Clock = () => 0 };
+            view.Show(graph);
+            Apply(graph, npc);
+            view.Refresh();
+            view.SetView(Vector2.zero, 1);
+            Assert.IsFalse(graph.Edges.Any(view.Lit), "nothing is pointed at: all arrows as usual");
+
+            var fight = At(graph, "Fight");
+            view.Point(fight.Rect.center);
+            foreach (var edge in graph.Edges) Assert.AreEqual(edge.From == fight || edge.To == fight, view.Lit(edge), edge.ToString());
+            Assert.AreEqual(0.45f, view.Q("state-" + At(graph, "Patrol/Rest").State).style.opacity.value, 0.001f, "what it does not touch steps back");
+            Assert.AreEqual(1f, view.Q("state-" + fight.State).style.opacity.value, 0.001f);
+
+            var back = Edge(graph, "Rest", "Walk");
+            view.Point(back.LabelAt);
+            foreach (var edge in graph.Edges) Assert.AreEqual(edge == back, view.Lit(edge), edge.ToString());
+            Assert.AreEqual(1f, view.Q("state-" + At(graph, "Patrol/Walk").State).style.opacity.value, 0.001f, "both of its ends");
+
+            view.Point(new Vector2(-500, -500));
+            Assert.IsFalse(graph.Edges.Any(view.Lit));
+
+            var picked = Edge(graph, "Walk", "Rest");
+            graph.Apply(NpcInspector.Snapshot(npc), i => NpcInspector.LastVerdict(npc, i), null, -1, 0, picked.Transition);
+            view.Refresh();
+            foreach (var edge in graph.Edges) Assert.AreEqual(edge == picked, view.Lit(edge), edge.ToString());
+
+            graph.Apply(NpcInspector.Snapshot(npc), i => NpcInspector.LastVerdict(npc, i), null, fight.State, 0);
+            view.Refresh();
+            foreach (var edge in graph.Edges) Assert.AreEqual(edge.From == fight || edge.To == fight, view.Lit(edge), "a picked state: " + edge);
+        }
+
+        [Test]
+        public void The_panel_lists_the_connections_of_the_picked_state()
+        {
+            var rig = new NpcRig();
+            var npc = rig.Spawn(Guard());
+            NpcWorldRegistry.Add(rig.World);
+            var window = ScriptableObject.CreateInstance<BrainMonitorWindow>();
+            _made.Add(window);
+            window.Playing = () => true;
+            window.PlacesOf = _ => null;
+            window.CreateGUI();
+            window.Model.Choose(rig.World);
+            window.Model.Select(npc);
+            rig.Tick();
+            window.Model.Poll();
+            window.Refresh();
+            window.Model.SelectState(npc.Program.FindState("Patrol/Rest"));
+            window.Refresh();
+            var rows = window.rootVisualElement.Q("connection-rows");
+            var words = rows.Children().Where(r => r.style.display != DisplayStyle.None).Select(r => r.Q<Label>("words").text).ToList();
+            CollectionAssert.AreEqual(new[] { "Patrol › Rest → Patrol › Walk · if go == true", "Patrol › Walk → Patrol › Rest · if go == true" }, words);
+            Assert.AreEqual("Connections (2)", window.rootVisualElement.Q<Foldout>("section-connections").text);
+        }
+
         [Test]
         public void A_program_of_a_thousand_states_is_built_and_looked_at_without_waiting()
         {
@@ -938,6 +1320,7 @@ namespace Loreman.Dialogues.Tests
             Assert.GreaterOrEqual(view.Zoom, 0.5f);
             Assert.Less(view.Q("graph-labels").childCount, graph.Edges.Count / 4);
             AssertTidy(graph, false);
+            Assert.Less(model, 1.5, "usable at once");
         }
     }
 }

@@ -331,6 +331,17 @@
     white-space: normal;
 }
 
+.bm-connection {
+    align-items: center;
+    flex-wrap: nowrap;
+    border-width: 1px;
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.bm-connection.bm-picked {
+    border-color: rgb(80, 165, 245);
+}
+
 .bm-link:hover {
     background-color: var(--unity-colors-helpbox-background);
 }

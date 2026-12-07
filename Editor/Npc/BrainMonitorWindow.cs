@@ -53,7 +53,7 @@ namespace Loreman.Dialogues.Editor
         [SerializeField] private bool followSelection = true;
         [SerializeField] private bool showAllBrains;
         [SerializeField] private string sceneSearch = string.Empty;
-        [SerializeField] private List<string> opened = new List<string>();
+        [SerializeField] private List<string> opened = new List<string> { "connections" };
         [SerializeField] private bool graphView = true;
         [SerializeField] private bool followNow = true;
         [SerializeField] private bool focusView = true;
@@ -166,6 +166,13 @@ namespace Loreman.Dialogues.Editor
         private Foldout _pathFold;
         private VisualElement _pathRows;
         private Foldout _interruptFold;
+        private Foldout _linksFold;
+        private VisualElement _linkRows;
+        private Foldout _allFold;
+        private VisualElement _allRows;
+
+        // more rows than this are no list to read
+        private const int ConnectionsListed = 150;
         private VisualElement _interruptRows;
         private VisualElement _statePanel;
         private Label _stateTitle;
@@ -886,8 +893,10 @@ namespace Loreman.Dialogues.Editor
             Key(Of(BrainMonitorLook.Ready), "ready, or holding the state");
             Key(theme.Unjudged, "not checked; faint: its state is not active");
             Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
+            Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under Connections.");
+            Line("A small hop is where one line goes over another: they are not joined.");
             Head("Mouse");
-            Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Hover an arrow to read it.");
+            Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Point at a state or an arrow to light up its arrows and dim the rest.");
             Head("Keys");
             Line("Space pause · S step · F current · A whole brain · Esc close");
             return legend;
@@ -1067,6 +1076,14 @@ namespace Loreman.Dialogues.Editor
             _interruptFold = Section("interrupts", _interruptRows);
             _whyNext.Add(_pathFold);
             _whyNext.Add(_interruptFold);
+            _allRows = Box("all-connection-rows");
+            _allFold = Section("all-connections", _allRows);
+            _allFold.tooltip = "Every arrow of the graph in words. The letter is the one on an arrow that has no room for its words.";
+            _allFold.RegisterValueChangedCallback(e =>
+            {
+                if (e.target == _allFold) Refresh();
+            });
+            _whyNext.Add(_allFold);
             page.Add(_whyNext);
 
             _statePanel = Box("state-panel");
@@ -1091,6 +1108,14 @@ namespace Loreman.Dialogues.Editor
             _statePanel.Add(buttons);
             _stateRows = Box("state-rows");
             _statePanel.Add(_stateRows);
+            _linkRows = Box("connection-rows");
+            _linksFold = Section("connections", _linkRows);
+            _linksFold.tooltip = "The arrows into and out of the state, or all that are drawn as the picked line. Click one to light it up in the graph.";
+            _linksFold.RegisterValueChangedCallback(e =>
+            {
+                if (e.target == _linksFold) Refresh();
+            });
+            _statePanel.Add(_linksFold);
             page.Add(_statePanel);
             return page;
         }
@@ -1478,6 +1503,9 @@ namespace Loreman.Dialogues.Editor
                 Display(_graphBreakpoint, isState);
                 _graphBreakpoint.text = isState && _model.HasBreakpoint(state) ? "Remove breakpoint" : "Set breakpoint";
                 Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
+                var graph = _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph : null;
+                var arrows = graph == null ? null : _model.SelectedTransition >= 0 ? graph.EdgeOf(_model.SelectedTransition)?.Link.Edges : graph.Connections(state);
+                ShowConnections(_linksFold, _linkRows, _model.SelectedTransition >= 0 ? "Drawn as this line" : "Connections", arrows);
                 return;
             }
 
@@ -1489,6 +1517,55 @@ namespace Loreman.Dialogues.Editor
             _interruptFold.text = "Interrupted, waiting to return (" + snap.InterruptDepth + " of " + NpcLimits.InterruptStack + ")";
             Display(_interruptFold, snap.InterruptDepth > 0);
             Fill(_interruptRows, snap.Interrupts, MakeInterruptRow, BindInterruptRow);
+            ShowConnections(_allFold, _allRows, "All connections", _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph.Edges : null);
+        }
+
+        // ── the connections ──
+
+        private void ShowConnections(Foldout fold, VisualElement rows, string title, IReadOnlyList<BrainGraphEdge> edges)
+        {
+            Display(fold, edges != null && edges.Count > 0);
+            if (edges == null) return;
+            fold.text = title + " (" + edges.Count + ")";
+            var list = new List<BrainConnectionRow>();
+            var program = _model.Snapshot.Program;
+            for (var i = 0; fold.value && i < edges.Count && i < ConnectionsListed; i++)
+                list.Add(BrainWhy.Connection(program, edges[i], NpcInspector.Transition(_model.Selected, edges[i].Transition, _model.Names)));
+            if (fold.value && edges.Count > ConnectionsListed) list.Add(new BrainConnectionRow { Transition = -1, Text = "… and " + (edges.Count - ConnectionsListed) + " more: pick a state to see its own." });
+            Fill(rows, list, MakeConnectionRow, BindConnectionRow);
+        }
+
+        private VisualElement MakeConnectionRow()
+        {
+            var row = Row("bm-line", "bm-link", "bm-connection");
+            row.Add(Text("badge", "bm-badge"));
+            var text = Text("words", "bm-wrap", "bm-small");
+            text.style.flexShrink = 1;
+            row.Add(text);
+            row.RegisterCallback<ClickEvent>(_ =>
+            {
+                if (!(row.userData is BrainConnectionRow item) || item.Transition < 0) return;
+                if (_model.SelectedTransition >= 0) PickArrow(item.Transition);
+                else _marked = _marked == item.Transition ? -1 : item.Transition;
+                Refresh();
+            });
+            row.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                if (row.userData is BrainConnectionRow item && item.Transition >= 0) _graphElement.Hover(_graph?.EdgeOf(item.Transition));
+            });
+            row.RegisterCallback<PointerLeaveEvent>(_ => _graphElement.Hover(null));
+            return row;
+        }
+
+        private void BindConnectionRow(VisualElement row, BrainConnectionRow item)
+        {
+            row.userData = item;
+            var badge = row.Q<Label>("badge");
+            badge.text = item.Badge;
+            Display(badge, item.Badge.Length > 0);
+            row.Q<Label>("words").text = item.Text;
+            row.EnableInClassList("bm-picked", item.Transition >= 0 && item.Transition == (_model.SelectedTransition >= 0 ? _model.SelectedTransition : _marked));
+            row.tooltip = item.Transition < 0 ? string.Empty : "Click to light up this arrow in the graph.";
         }
 
         private VisualElement MakeWhyRow()
