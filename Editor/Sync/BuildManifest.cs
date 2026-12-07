@@ -89,7 +89,15 @@ namespace Loreman.Dialogues.Editor
 
         public int texts;
 
+        /// <summary>Where the states are drawn (<c>npc/layout.bin</c>), for the Brain Monitor; empty in a build made by a Loreman that did not write it.</summary>
+        public string layout;
+
+        /// <summary>The code of the layout alone: moving a card in Loreman changes it and not <see cref="hash"/>.</summary>
+        public string layoutHash;
+
         public bool IsPresent => !string.IsNullOrEmpty(catalog);
+
+        public bool HasLayout => !string.IsNullOrEmpty(layout) && !string.IsNullOrEmpty(layoutHash);
     }
 
     [Serializable]

@@ -44,6 +44,8 @@ namespace Loreman.Dialogues.Editor
 
         public static string NpcTextsPath(string language) => "texts/" + language + "/npc.bin";
 
+        public const string NpcLayoutPath = "npc/layout.bin";
+
         public static LoreBuildFile Open(string path)
         {
             // FileShare.ReadWrite: Loreman or the browser may still be finishing the file
@@ -102,6 +104,25 @@ namespace Loreman.Dialogues.Editor
             using (var ms = new MemoryStream((int)Math.Max(0, entry.Length)))
             {
                 stream.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        /// <summary>A part that is not bigger than <paramref name="maxBytes"/>, else null. For a part the sync can do without: neither the size the archive claims nor what unpacks from it is trusted.</summary>
+        internal byte[] ReadAtMost(string path, int maxBytes)
+        {
+            var entry = _zip.GetEntry(path) ?? throw new DialogueFormatException($"The build has no part \"{path}\".");
+            if (entry.Length > maxBytes) return null;
+            using (var stream = entry.Open())
+            using (var ms = new MemoryStream())
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (ms.Length + read > maxBytes) return null;
+                    ms.Write(buffer, 0, read);
+                }
                 return ms.ToArray();
             }
         }

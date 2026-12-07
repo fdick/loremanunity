@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Loreman.Npc;
+using UnityEditor;
 
 namespace Loreman.Dialogues.Editor
 {
@@ -39,13 +41,20 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The project already has exactly this build (its catalog was made from it).</summary>
         public bool IsSynced { get; set; }
+
+        /// <summary>
+        /// The project is at this build and has its NPCs, but not the graph layout the build brings (it was synced by a package that did not know it): so it is not
+        /// <see cref="IsSynced"/> yet, and it is the one of its project to sync.
+        /// </summary>
+        public bool NeedsLayout { get; set; }
     }
 
     /// <summary>Finds the builds of the project and reads their manifests (only the manifest: nothing else is opened).</summary>
     public static class BuildListing
     {
         /// <param name="syncedHashes">The content hash of the build each project's catalog came from (a project missing here is not synced).</param>
-        public static BuildInfo Read(string filePath, string assetPath, IReadOnlyDictionary<Guid, string> syncedHashes)
+        /// <param name="layoutOf">The code of the graph layout a project has (empty: none); null for a project that has no NPCs imported. Null: not looked at.</param>
+        public static BuildInfo Read(string filePath, string assetPath, IReadOnlyDictionary<Guid, string> syncedHashes, Func<Guid, string> layoutOf = null)
         {
             var info = new BuildInfo { AssetPath = assetPath };
             try
@@ -65,6 +74,13 @@ namespace Loreman.Dialogues.Editor
                     info.Items = m.items != null && m.items.IsPresent ? m.items.count : 0;
                     info.Quests = m.quests != null && m.quests.IsPresent ? m.quests.count : 0;
                     info.IsSynced = syncedHashes != null && syncedHashes.TryGetValue(projectId, out var hash) && !string.IsNullOrEmpty(hash) && hash == m.contentHash;
+                    // the same condition the sync writes a layout by, or a build would be synced after every recompile
+                    if (info.IsSynced && m.npc != null && m.npc.IsPresent && m.npc.HasLayout && file.Has(m.npc.layout))
+                    {
+                        var layout = layoutOf?.Invoke(projectId);
+                        info.NeedsLayout = layout != null && layout != m.npc.layoutHash;
+                        info.IsSynced = !info.NeedsLayout;
+                    }
                 }
             }
             catch (Exception e)
@@ -84,16 +100,26 @@ namespace Loreman.Dialogues.Editor
                 .Where(b => b.Error == null && b.ProjectId != Guid.Empty)
                 .GroupBy(b => b.ProjectId)
                 .Where(g => !g.Any(b => b.IsSynced))
-                .Select(g => g.OrderByDescending(b => b.BuiltAt, StringComparer.Ordinal).First())
+                // a project that only lacks the layout stays at its build, also when there is a newer one beside it
+                .Select(g => g.OrderByDescending(b => b.NeedsLayout).ThenByDescending(b => b.BuiltAt, StringComparer.Ordinal).First())
                 .OrderBy(b => b.AssetPath, StringComparer.Ordinal)
                 .ToList();
+        }
+
+        /// <summary>The code of the graph layout the project has where the importer puts it (empty: none), or null when it has no NPCs imported there.</summary>
+        internal static string LayoutOf(LoremanSettings settings, Guid projectId)
+        {
+            if (settings == null || AssetDatabase.LoadAssetAtPath<NpcCatalog>(settings.NpcCatalogPath(projectId)) == null) return null;
+            var layout = AssetDatabase.LoadAssetAtPath<NpcLayoutAsset>(settings.NpcLayoutPath(projectId));
+            return layout == null ? string.Empty : layout.ContentHash ?? string.Empty;
         }
 
         /// <summary>Every .lorebuild under Assets, the newest build first (a damaged file last).</summary>
         public static IReadOnlyList<BuildInfo> FindAll(IReadOnlyDictionary<Guid, string> syncedHashes)
         {
+            var settings = LoremanSettings.Find();
             return LoreBuildSync.FindBuilds()
-                .Select(assetPath => Read(Path.GetFullPath(assetPath), assetPath, syncedHashes))
+                .Select(assetPath => Read(Path.GetFullPath(assetPath), assetPath, syncedHashes, project => LayoutOf(settings, project)))
                 .OrderBy(b => b.Error != null)
                 .ThenByDescending(b => b.BuiltAt, StringComparer.Ordinal)
                 .ToList();

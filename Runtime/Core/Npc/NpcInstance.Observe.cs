@@ -95,6 +95,7 @@ namespace Loreman.Npc
             public readonly HistoryRecord[] History = new HistoryRecord[NpcInspector.HistoryCapacity];
             public int HistoryCount;
             public int HistoryNext;
+            public long HistoryAdded;
             public readonly EventRecord[] Events = new EventRecord[NpcInspector.EventLogCapacity];
             public int EventsCount;
             public int EventsNext;
@@ -109,6 +110,7 @@ namespace Loreman.Npc
             public void Add(in HistoryRecord record)
             {
                 History[HistoryNext] = record;
+                HistoryAdded++;
                 HistoryNext = (HistoryNext + 1) % History.Length;
                 if (HistoryCount < History.Length) HistoryCount++;
             }
@@ -323,6 +325,24 @@ namespace Loreman.Npc
             Deferred();
             World.Wake(this);
             return true;
+        }
+
+        // ── one transition, active or not ──
+
+        internal NpcTransitionVerdict LastVerdictOf(int transition)
+        {
+            var rec = _rec;
+            return rec == null || transition < 0 || transition >= rec.Transitions.Length ? NpcTransitionVerdict.NotJudged : rec.Transitions[transition].Verdict;
+        }
+
+        internal NpcTransitionInfo InspectOne(int transition)
+        {
+            if (transition < 0 || transition >= Program.Transitions.Length) return null;
+            var t = Program.Transitions[transition];
+            // the state it leaves (its level, for “any state”) as it is while active; one that is not has not finished
+            var state = t.From >= 0 ? t.From : t.Level;
+            var frame = _started && !IsRemoved ? FindActive(0, state) : -1;
+            return InspectTransition(t, false, frame >= 0 ? _frames[frame] : new Frame { State = state });
         }
 
         // ── the snapshot ──
@@ -589,7 +609,7 @@ namespace Loreman.Npc
             for (var n = 0; n < rec.HistoryCount; n++)
             {
                 var h = rec.History[(rec.HistoryNext - rec.HistoryCount + n + rec.History.Length * 2) % rec.History.Length];
-                var entry = new NpcHistoryInfo { At = h.At, Tick = h.Tick, Kind = h.Kind, From = h.From, To = h.To, Transition = h.Transition };
+                var entry = new NpcHistoryInfo { Sequence = rec.HistoryAdded - rec.HistoryCount + n + 1, At = h.At, Tick = h.Tick, Kind = h.Kind, From = h.From, To = h.To, Transition = h.Transition };
                 if (h.From >= 0) { entry.FromName = StateName(h.From); entry.FromKey = Program.States[h.From].Key; }
                 if (h.To >= 0) { entry.ToName = StateName(h.To); entry.ToKey = Program.States[h.To].Key; }
                 else if (h.Kind == NpcHistoryKind.Back) entry.ToName = "Back";

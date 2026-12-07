@@ -423,6 +423,7 @@ namespace Loreman.Dialogues.Editor
 
         public void RemoveNpc()
         {
+            RemoveNpcLayout();
             var path = _settings.NpcCatalogPath(_projectId);
             var guid = AssetDatabase.AssetPathToGUID(path);
             if (!string.IsNullOrEmpty(guid)) AddressableAssetSettingsDefaultObject.GetSettings(false)?.RemoveAssetEntry(guid, false);
@@ -430,6 +431,39 @@ namespace Loreman.Dialogues.Editor
             DeleteCollection(LocalizationEditorSettings.GetStringTableCollection(LoremanNames.NpcTable(_projectId)));
             var folder = _settings.NpcFolder(_projectId);
             if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
+        }
+
+        // ── where the NPCs are drawn (the editor's) ──
+
+        public string NpcLayoutHash
+        {
+            get
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<NpcLayoutAsset>(_settings.NpcLayoutPath(_projectId));
+                return asset == null ? string.Empty : asset.ContentHash ?? string.Empty;
+            }
+        }
+
+        // not given to Addressables, in an Editor folder, of a class the player does not have: it stays in the editor
+        public void WriteNpcLayout(BuildManifest manifest, byte[] layout)
+        {
+            var path = _settings.NpcLayoutPath(_projectId);
+            LoremanSettings.EnsureFolder(_settings.NpcEditorFolder(_projectId));
+            var asset = AssetDatabase.LoadAssetAtPath<NpcLayoutAsset>(path);
+            var isNew = asset == null;
+            if (isNew) asset = ScriptableObject.CreateInstance<NpcLayoutAsset>();
+            asset.Populate(_projectId.ToString("D"), manifest.npc.layoutHash, layout);
+            if (isNew) AssetDatabase.CreateAsset(asset, path);
+            else EditorUtility.SetDirty(asset);
+            NpcLayoutLocator.Invalidate();
+        }
+
+        public void RemoveNpcLayout()
+        {
+            AssetDatabase.DeleteAsset(_settings.NpcLayoutPath(_projectId));
+            var folder = _settings.NpcEditorFolder(_projectId);
+            if (AssetDatabase.IsValidFolder(folder) && AssetDatabase.FindAssets("", new[] { folder }).Length == 0) AssetDatabase.DeleteAsset(folder);
+            NpcLayoutLocator.Invalidate();
         }
 
         // ── Unity Localization ──

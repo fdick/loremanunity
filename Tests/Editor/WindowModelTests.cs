@@ -204,6 +204,43 @@ namespace Loreman.Dialogues.Tests
         }
 
         [Test]
+        public void A_build_the_project_is_at_without_its_graph_layout_is_not_synced_yet()
+        {
+            var path = NpcCodegenFixture.BuildPath;
+            string content, layout;
+            Guid project;
+            using (var file = LoreBuildFile.Open(path))
+            {
+                content = file.Manifest.contentHash;
+                layout = file.Manifest.npc.layoutHash;
+                project = Guid.Parse(file.Manifest.projectId);
+            }
+            var at = new Dictionary<Guid, string> { [project] = content };
+            BuildInfo Read(Func<Guid, string> has, string file = null) => BuildListing.Read(file ?? path, "Assets/npc.lorebuild", at, has);
+
+            var upgraded = Read(_ => string.Empty); // synced by a package that did not know the layout
+            Assert.IsFalse(upgraded.IsSynced);
+            Assert.IsTrue(upgraded.NeedsLayout);
+            Assert.IsTrue(Read(_ => "of another build").NeedsLayout);
+            Assert.IsTrue(Read(_ => layout).IsSynced);
+            Assert.IsTrue(Read(_ => null).IsSynced, "no NPCs imported (a setting of theirs is wrong, say): syncing again would not bring the layout");
+            Assert.IsTrue(Read(null).IsSynced);
+            at[project] = "an older build";
+            Assert.IsFalse(Read(_ => string.Empty).NeedsLayout, "not the build the project is at");
+            using (var sample = SampleBuild.Open())
+                at[Guid.Parse(sample.Manifest.projectId)] = sample.Manifest.contentHash;
+            Assert.IsTrue(Read(_ => string.Empty, SampleBuild.Path).IsSynced, "a build without a layout");
+        }
+
+        [Test]
+        public void A_project_that_only_lacks_the_layout_is_synced_to_its_own_build_and_not_to_a_newer_one()
+        {
+            var own = B("2026-11-01");
+            own.NeedsLayout = true;
+            Assert.AreSame(own, BuildListing.PickToSync(new[] { own, B("2026-11-05") }).Single());
+        }
+
+        [Test]
         public void A_file_that_is_not_a_build_is_listed_with_the_reason_instead_of_failing()
         {
             var bad = System.IO.Path.GetTempFileName();

@@ -346,6 +346,9 @@ namespace Loreman.Npc
     {
         internal NpcHistoryInfo() { }
 
+        /// <summary>The number of the entry since the instance began recording, from 1: an entry with a higher number than any seen before is new.</summary>
+        public long Sequence { get; internal set; }
+
         public double At { get; internal set; }
 
         public long Tick { get; internal set; }
@@ -543,6 +546,23 @@ namespace Loreman.Npc
         {
             if (instance == null) throw new ArgumentNullException(nameof(instance));
             return instance.Inspect();
+        }
+
+        /// <summary>
+        /// What one transition of the program answered the last time it was judged, whether or not its state is active now (the snapshot lists the transitions of the active states only).
+        /// <see cref="NpcTransitionVerdict.NotJudged"/> when it never was, nobody recorded, or there is no such transition. Allocates nothing.
+        /// </summary>
+        public static NpcTransitionVerdict LastVerdict(NpcInstance instance, int transition)
+        {
+            if (instance == null) throw new ArgumentNullException(nameof(instance));
+            return instance.LastVerdictOf(transition);
+        }
+
+        /// <summary>One transition of the program with its last answer, the reason and what its condition was made of; null when there is no such transition. Allocates: for a tooltip.</summary>
+        public static NpcTransitionInfo Transition(NpcInstance instance, int transition)
+        {
+            if (instance == null) throw new ArgumentNullException(nameof(instance));
+            return instance.InspectOne(transition);
         }
 
         /// <summary>Sets a parameter-free memory variable (<c>Local</c>, <c>Npc</c> or <c>Shared</c>) by its index in the program. A value of another type is refused (an Int fits a Float).</summary>

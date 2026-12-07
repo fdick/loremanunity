@@ -118,6 +118,11 @@ namespace Loreman.Dialogues.Editor
 
         public string NpcCatalogPath(Guid projectId) => NpcFolder(projectId) + "/Npc.asset";
 
+        /// <summary>What of the NPCs only the editor needs (the name of the folder keeps it out of players).</summary>
+        public string NpcEditorFolder(Guid projectId) => NpcFolder(projectId) + "/Editor";
+
+        public string NpcLayoutPath(Guid projectId) => NpcEditorFolder(projectId) + "/NpcLayout.asset";
+
         public string TablesFolder => outputFolder.TrimEnd('/') + "/Localization";
 
         public string LocalesFolder => outputFolder.TrimEnd('/') + "/Locales";

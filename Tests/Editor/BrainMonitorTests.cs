@@ -226,7 +226,7 @@ namespace Loreman.Dialogues.Tests
             window.CreateGUI();
             window.Model.Choose(rig.World);
             window.Model.Select(anna);
-            window.Refresh();
+            window.ShowsGraph = false; // the memory is among the details
             var row = window.rootVisualElement.Q("memory-rows")[1]; // hp
             Assert.IsTrue(window.CommitMemory(row, "11"));
             Assert.AreEqual(11, anna.Get("hp").AsInt);
@@ -729,6 +729,13 @@ namespace Loreman.Dialogues.Tests
             StringAssert.Contains("Guard Boris", root.Q<Label>("title").text);
             StringAssert.Contains("guard", root.Q<Label>("subtitle").text);
             StringAssert.Contains("Far", root.Q<Label>("subtitle").text);
+
+            Assert.IsTrue(window.ShowsGraph, "the graph is what is shown first");
+            Assert.IsTrue(IsShown(root.Q("graph-area")));
+            Assert.IsFalse(IsShown(root.Q("details-scroll")));
+            window.ShowsGraph = false;
+            Assert.IsFalse(IsShown(root.Q("graph-area")));
+            Assert.IsTrue(IsShown(root.Q("details-scroll")));
 
             var path = root.Q("path-rows");
             Assert.AreEqual(2, path.childCount, "Patrol, Walk");

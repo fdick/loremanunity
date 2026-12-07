@@ -105,6 +105,15 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The build has no NPCs: the project's NPCs of an older build go.</summary>
         void RemoveNpc();
+
+        /// <summary>The code of the graph layout of the NPCs the project has now (empty when it has none).</summary>
+        string NpcLayoutHash { get; }
+
+        /// <summary>Keeps where the states of the NPCs are drawn (<c>npc/layout.bin</c>), for the editor only: nothing of it goes into the game.</summary>
+        void WriteNpcLayout(BuildManifest manifest, byte[] layout);
+
+        /// <summary>The build has no layout: the one of an older build goes.</summary>
+        void RemoveNpcLayout();
     }
 
     /// <summary>What a sync did.</summary>
@@ -157,6 +166,9 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The code of the NPC declarations was asked for (the setting) after the sync and could not be made: say so to whoever runs the sync.</summary>
         public bool NpcCodeFailed { get; internal set; }
 
+        /// <summary>Why the graph layout of the NPCs could not be read (the rest was synced; the Brain Monitor arranges the states itself), or null.</summary>
+        public string LayoutWarning { get; internal set; }
+
         /// <summary>The build is the one the project already has: nothing was written.</summary>
         public bool WasUpToDate { get; internal set; }
 
@@ -203,7 +215,10 @@ namespace Loreman.Dialogues.Editor
             var itemsAreUpToDate = hasItems ? target.ItemsHash == manifest.items.hash : string.IsNullOrEmpty(target.ItemsHash);
             var questsAreUpToDate = hasQuests ? target.QuestsHash == manifest.quests.hash : string.IsNullOrEmpty(target.QuestsHash);
             var npcIsUpToDate = !includeNpc || (hasNpc ? target.NpcHash == manifest.npc.hash : string.IsNullOrEmpty(target.NpcHash));
-            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate && questsAreUpToDate && npcIsUpToDate)
+            // where the states are drawn has a code of its own: moving a card changes it and not the NPCs
+            var hasLayout = hasNpc && manifest.npc.HasLayout && file.Has(manifest.npc.layout);
+            var layoutIsUpToDate = !includeNpc || (hasLayout ? target.NpcLayoutHash == manifest.npc.layoutHash : string.IsNullOrEmpty(target.NpcLayoutHash));
+            if (!force && plan.IsEmpty && target.ContentHash == manifest.contentHash && itemsAreUpToDate && questsAreUpToDate && npcIsUpToDate && layoutIsUpToDate)
             {
                 report.WasUpToDate = true;
                 return report;
@@ -274,6 +289,10 @@ namespace Loreman.Dialogues.Editor
             }
             report.NpcWritten = writeNpc;
             report.NpcRemoved = removeNpc;
+            // (its content is not checked here: a layout that cannot be read only means that the editor arranges the graph itself, and must not hold up the sync)
+            var writeLayout = hasLayout && (force || target.NpcLayoutHash != manifest.npc.layoutHash);
+            var removeLayout = includeNpc && !hasLayout && !string.IsNullOrEmpty(target.NpcLayoutHash);
+            var layout = writeLayout ? ReadLayout(file, manifest.npc.layout, report) : null;
 
             target.Begin();
             try
@@ -287,6 +306,8 @@ namespace Loreman.Dialogues.Editor
                 if (writeQuests) target.WriteQuests(manifest, questsCatalog, questTexts);
                 if (removeQuests) target.RemoveQuests();
                 if (writeNpc) target.WriteNpc(manifest, npcCatalog, npcTexts);
+                if (writeLayout) target.WriteNpcLayout(manifest, layout);
+                if (removeLayout) target.RemoveNpcLayout();
                 if (removeNpc) target.RemoveNpc();
                 target.WriteCatalog(manifest);
             }
@@ -295,6 +316,22 @@ namespace Loreman.Dialogues.Editor
                 target.End();
             }
             return report;
+        }
+
+        // A part that cannot be read becomes an empty layout under the code of the build: the places of an older build go, and the build is not synced again and again for it.
+        private static byte[] ReadLayout(LoreBuildFile file, string path, SyncReport report)
+        {
+            try
+            {
+                var bytes = file.ReadAtMost(path, NpcLayoutData.MaxBytes);
+                if (bytes != null) return bytes;
+                report.LayoutWarning = "\"" + path + "\" is too big to be a graph layout.";
+            }
+            catch (Exception e)
+            {
+                report.LayoutWarning = "\"" + path + "\" cannot be read: " + e.Message;
+            }
+            return Array.Empty<byte>();
         }
 
         private static IEnumerable<ManifestDialogue> PlanAll(BuildManifest manifest) => manifest.dialogues;

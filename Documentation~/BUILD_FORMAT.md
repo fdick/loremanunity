@@ -31,6 +31,7 @@ quests/quests.bin                  the quest chains: quests and links (only when
 texts/{language}/quests.bin        the names and descriptions of all the chains and quests in one language
 npc/npc.bin                        the NPCs: what the game implements, the expanded programs, the NPCs that run them (only when the project has NPCs that go in)
 texts/{language}/npc.bin           the names, descriptions and lines of all the NPCs in one language
+npc/layout.bin                     where the states of the NPCs' brains are drawn, for the tools of the game (only when NPCs go in)
 audio/{language}/{dialogueId}/{id}.{ext}   the voice-over of a line or an answer in one language (id: 32 hex digits; ext: mp3, wav, ogg, m4a)
 ```
 
@@ -48,7 +49,7 @@ camelCase, indented.
 | `groups[]` | `{id, name}` of the dialogue groups |
 | `items` | absent when the project has no items (or the build leaves them out). `{catalog, hash, count, folders, texts, icons[], skippedIcons}`: `hash` covers the catalog, all the item texts and all the pictures; `icons[]` the paths of the pictures; `skippedIcons` pictures that are not in the file because Unity cannot import their format (webp; the web client only makes png and jpeg) |
 | `quests` | absent when the project has no quest chains (or the build leaves them out). `{catalog, hash, chains, count, texts}`: `catalog` the path `quests/quests.bin`; `hash` covers the catalog and all the quest texts; `chains` and `count` the number of chains and of quests; `texts` how many texts they have in the language of the project |
-| `npc` | absent when the project has no NPCs and no declarations that go in (or the build leaves them out). `{catalog, hash, programs, npcs, declarations, texts}`: `catalog` the path `npc/npc.bin`; `hash` covers the catalog and all the NPC texts; `programs` how many programs (NPCs whose brains come out the same share one); `npcs` how many NPCs are in the file (drafts and broken ones are not); `declarations` how many actions, queries, events, markers and shared variables the catalog declares; `texts` how many texts they have in the language of the project |
+| `npc` | absent when the project has no NPCs and no declarations that go in (or the build leaves them out). `{catalog, hash, programs, npcs, declarations, texts}`: `catalog` the path `npc/npc.bin`; `hash` covers the catalog and all the NPC texts; `programs` how many programs (NPCs whose brains come out the same share one); `npcs` how many NPCs are in the file (drafts and broken ones are not); `declarations` how many actions, queries, events, markers and shared variables the catalog declares; `texts` how many texts they have in the language of the project. `layout` (the path `npc/layout.bin`) and `layoutHash` (a code of that part alone) are there when at least one NPC goes in ([NPC layout](#npc-layout)); `hash` does not cover the layout |
 | `dialogues[]` | `{id, name, groupId?, graph, hash, nodes, texts, audio[]}`; `hash` covers the graph, all its tables and all its voice-overs (a recording by its path, size and the time it was uploaded: the file is streamed, so the bytes are not read for the hash). `audio[]` is `{id, key, language, path}`: `id` the line or answer, `key` the key id of its voice-over (`audio:{guid}`, the number the graph holds in its `audio` field) |
 
 Language codes are Loreman's (`en`, `pt-br`); the Unity importer turns them into locale codes (`pt-BR`).
@@ -244,6 +245,26 @@ npc         = guid id · i64 name · i64 description · guid speaker · i64 spea
 **`texts/{language}/npc.bin`** is a string table (`LSTR`, see above) with `npc:{guid}:name`, `npc:{guid}:description`, `npctext:{guid}` (a line of a brain, of the values of an NPC or of its layer) and
 `speaker:{guid}:name` of the speakers of the NPCs. The table of a language other than the base holds only what is translated, and there is none when there is nothing to put in it. The name of a speaker is counted once in
 `languages[]` though two tables may hold it.
+
+#### NPC layout
+
+**`npc/layout.bin`** says where each state of an NPC's program is drawn in Loreman's graph editor, so that a tool of the game (the Brain Monitor of the Unity package) can show the graph the way it was drawn. The game does not run
+on it, and it is a part of its own: `npc/npc.bin` does not change when somebody moves a card (nor does `npc.hash`; `npc.layoutHash` and `contentHash` do), and a reader that does not know the part loses nothing (package 0.18.0 and
+older ignore it and the two manifest fields).
+
+```
+"LNPL" · u8 version=1 · layouts · npcs
+layouts, npcs = varint count · count × record          a record = varint length · that many bytes
+layout        = varint stateCount · stateCount × (i64 stateKey · f32 x · f32 y)
+npc           = guid npcId · varint layout(ref)
+```
+
+- **Places** are those of the canvas the state is drawn on. Every level of a brain (the brain itself, a composite, the flows of a parallel) is a canvas of its own in Loreman, so a place is relative to its level, not to the parent state.
+  Inside a sub-brain state they are the places of the sub-brain's own graph. For an NPC with a base they are what its graph editor shows: an inherited state lies where the base has it, a state the NPC (or a base on the way) overrode
+  or added lies where that layer has it. A state nobody ever moved is at (0, 0); a reader arranges a level whose states are all in one spot by itself.
+- **States** are named by their [keys](#npcs) of `npc/npc.bin`, in the order of the program; the root (state 0) has no place. The places of “any state”, “Back” and the start are not stored: Loreman works them out from the states.
+- **Per NPC, not per program:** heirs whose programs come out equal share a program and may still have moved their copies. Every NPC of the catalog has an entry, and equal layouts are written once.
+- **Deterministic:** NPCs in the order of the catalog, layouts by first use. A reader takes a record by its length and skips what it does not know at its end.
 
 `GET /api/build/estimate` says in `npcs`, `npcPrograms` and `npcBytes` what would go in (the catalog and the tables, as written, before the ZIP), in `npcExcluded` how many NPCs are left out, and in `npcNotes`
 `{npcId, name, excluded, message}` which and why (and, with `excluded` false, what was changed in an NPC that goes in: a warning of its problems, a transition left out, a default put in, the states that are drafts);

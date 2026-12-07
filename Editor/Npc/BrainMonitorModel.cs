@@ -417,6 +417,27 @@ namespace Loreman.Dialogues.Editor
             foreach (var child in frame.Children) AddTransitions(rows, child);
         }
 
+        /// <summary>The transitions of one state, active or not: those that leave it, and for a state that holds others the “any state” of its level.</summary>
+        public List<BrainMonitorTransitionRow> RowsOfState(int state)
+        {
+            var rows = new List<BrainMonitorTransitionRow>();
+            if (_selected == null || _selected.IsRemoved || state <= 0 || state >= _selected.Program.StateCount) return rows;
+            var program = _selected.Program;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var header = false;
+                for (var i = 0; i < program.TransitionCount; i++)
+                {
+                    var t = program.Transition(i);
+                    if (pass == 0 ? t.Kind != NpcTransitionKind.Global || t.Level != state : t.From != state) continue;
+                    if (!header) rows.Add(new BrainMonitorTransitionRow { IsHeader = true, Owner = pass == 0 ? "At any time in " + program.State(state).Path : "Leaves " + program.State(state).Path });
+                    header = true;
+                    rows.Add(new BrainMonitorTransitionRow { Transition = NpcInspector.Transition(_selected, i), Owner = program.State(state).Path });
+                }
+            }
+            return rows;
+        }
+
         // ── acting ──
 
         private BrainMonitorResult Say(BrainMonitorResult result)
@@ -520,7 +541,7 @@ namespace Loreman.Dialogues.Editor
         public BrainMonitorResult ToggleBreakpoint(bool onlyThisNpc)
         {
             if (!Needs(out var refusal)) return Say(refusal);
-            if (_selectedState <= 0) return Say(BrainMonitorResult.Refused("Click a state of the active path first."));
+            if (_selectedState <= 0) return Say(BrainMonitorResult.Refused("Click a state first."));
             var state = _selected.Program.State(_selectedState);
             if (HasBreakpoint(_selectedState))
             {

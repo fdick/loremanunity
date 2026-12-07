@@ -132,6 +132,54 @@ namespace Loreman.Dialogues.Tests
         }
 
         [Test]
+        public void The_graph_layout_is_kept_for_the_editor_only_and_made_again_when_its_code_changes()
+        {
+            Sync();
+            var path = _settings.NpcLayoutPath(Project);
+            var layout = AssetDatabase.LoadAssetAtPath<NpcLayoutAsset>(path);
+            Assert.IsNotNull(layout);
+            StringAssert.Contains("/Editor/", path, "an Editor folder is never in a player");
+            Assert.AreEqual("Loreman.Dialogues.Editor", layout.GetType().Assembly.GetName().Name, "nor is its class");
+            var aa = AddressableAssetSettingsDefaultObject.GetSettings(false);
+            Assert.IsNull(aa.FindAssetEntry(AssetDatabase.AssetPathToGUID(path)), "and Addressables is not given it");
+            CollectionAssert.DoesNotContain(AssetDatabase.GetDependencies(_settings.NpcCatalogPath(Project), true), path);
+            Assert.AreEqual(Project, layout.ProjectGuid);
+            Assert.AreEqual(4, layout.Layout.NpcCount);
+            Assert.AreEqual(layout.ContentHash, Target().NpcLayoutHash);
+            var npc = AssetDatabase.LoadAssetAtPath<NpcCatalog>(_settings.NpcCatalogPath(Project)).Data.Npcs[0];
+            Assert.IsNotNull(NpcLayoutLocator.Find(npc.Id, npc.Program), "the Brain Monitor finds it");
+            Assert.IsTrue(Sync().WasUpToDate);
+
+            // a card was moved in Loreman: the layout is written again, the NPCs are not
+            var moved = Changed(m =>
+            {
+                m.contentHash = "another build";
+                m.npc.layoutHash = "moved";
+            });
+            var report = Sync(moved);
+            Assert.IsFalse(report.NpcWritten);
+            Assert.AreEqual("moved", Target().NpcLayoutHash);
+
+            // a project that synced the build with a package that did not know the layout gets it on the next sync (the importer imports the builds again after the update, and after a recompile the build counts as not synced)
+            Assert.AreEqual("moved", BuildListing.LayoutOf(_settings, Project));
+            AssetDatabase.DeleteAsset(path);
+            Assert.AreEqual(string.Empty, BuildListing.LayoutOf(_settings, Project));
+            Assert.IsNull(BuildListing.LayoutOf(_settings, Guid.NewGuid()), "a project without NPCs here");
+            Assert.IsFalse(Sync(moved).WasUpToDate);
+            Assert.AreEqual("moved", Target().NpcLayoutHash);
+
+            // a build of a Loreman that writes no layout takes the old one away
+            Sync(Changed(m =>
+            {
+                m.contentHash = "no layout";
+                m.npc.layout = null;
+                m.npc.layoutHash = null;
+            }));
+            Assert.IsNull(AssetDatabase.LoadAssetAtPath<NpcLayoutAsset>(path));
+            Assert.IsFalse(AssetDatabase.IsValidFolder(_settings.NpcEditorFolder(Project)));
+        }
+
+        [Test]
         public void The_words_of_the_NPCs_are_in_one_table_per_language_and_a_missing_translation_is_missing()
         {
             Sync();

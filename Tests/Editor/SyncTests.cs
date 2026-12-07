@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using NUnit.Framework;
 using Loreman.Dialogues.Editor;
@@ -55,6 +57,73 @@ namespace Loreman.Dialogues.Tests
             var map = new Dictionary<string, string> { ["pt-br"] = "pt" };
             Assert.AreEqual("pt", LocaleCodes.ToUnity("pt-br", map));
             Assert.AreEqual("ru", LocaleCodes.ToUnity("ru", map));
+        }
+
+        // ── a layout that cannot be read ──
+
+        private static string NpcBuild => NpcCodegenFixture.BuildPath;
+
+        /// <summary>The NPC fixture with another graph layout in it.</summary>
+        private static byte[] WithLayout(byte[] layout)
+        {
+            using (var source = new ZipArchive(new MemoryStream(File.ReadAllBytes(NpcBuild)), ZipArchiveMode.Read))
+            using (var result = new MemoryStream())
+            {
+                using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
+                {
+                    foreach (var entry in source.Entries)
+                    {
+                        using (var from = entry.Open())
+                        using (var to = zip.CreateEntry(entry.FullName).Open())
+                        {
+                            if (entry.FullName == LoreBuildFile.NpcLayoutPath) to.Write(layout, 0, layout.Length);
+                            else from.CopyTo(to);
+                        }
+                    }
+                }
+                return result.ToArray();
+            }
+        }
+
+        /// <summary>The packed bytes of the layout are spoilt: unpacking them fails.</summary>
+        private static byte[] WithSpoiltLayout()
+        {
+            var bytes = File.ReadAllBytes(NpcBuild);
+            var name = System.Text.Encoding.ASCII.GetBytes(LoreBuildFile.NpcLayoutPath);
+            var at = 0;
+            while (!bytes.Skip(at).Take(name.Length).SequenceEqual(name)) at++; // the first time is the header in front of the data
+            var data = at + name.Length + (bytes[at - 2] | bytes[at - 1] << 8);
+            bytes[data] = 0x07; // a block of a kind that does not exist
+            return bytes;
+        }
+
+        private static void AssertSyncedWithoutLayout(byte[] build, string why)
+        {
+            var target = new FakeTarget();
+            using (var file = LoreBuildFile.Open(new MemoryStream(build)))
+            {
+                var report = BuildSynchronizer.Run(file, target);
+                StringAssert.Contains(why, report.LayoutWarning);
+                Assert.IsTrue(report.NpcWritten);
+            }
+            CollectionAssert.IsSubsetOf(new[] { "npc 4", "npc layout", "catalog", "end" }, target.Log);
+            foreach (var written in new[] { "write ", "speakers ", "quests " })
+                Assert.IsTrue(target.Log.Any(l => l.StartsWith(written)), written + "in " + string.Join(", ", target.Log));
+            Assert.IsEmpty(target.NpcLayout, "an empty layout under the code of the build: the old places go and the build is not synced again for it");
+        }
+
+        [Test]
+        public void A_damaged_or_huge_graph_layout_leaves_the_layout_out_and_syncs_everything_else()
+        {
+            AssertSyncedWithoutLayout(WithSpoiltLayout(), "cannot be read");
+            AssertSyncedWithoutLayout(WithLayout(new byte[NpcLayoutData.MaxBytes + 1]), "too big");
+
+            var target = new FakeTarget();
+            using (var file = LoreBuildFile.Open(NpcBuild))
+            {
+                Assert.IsNull(BuildSynchronizer.Run(file, target).LayoutWarning);
+                Assert.IsNotEmpty(target.NpcLayout);
+            }
         }
 
         // ── the synchronizer, against a fake target ──
@@ -116,6 +185,16 @@ namespace Loreman.Dialogues.Tests
                 NpcTexts = texts;
             }
             public void RemoveNpc() => Log.Add("remove npc");
+
+            public string NpcLayoutHashValue = "";
+            public byte[] NpcLayout;
+            public string NpcLayoutHash => NpcLayoutHashValue;
+            public void WriteNpcLayout(BuildManifest manifest, byte[] layout)
+            {
+                Log.Add("npc layout");
+                NpcLayout = layout;
+            }
+            public void RemoveNpcLayout() => Log.Add("remove npc layout");
         }
 
         [Test]
@@ -409,6 +488,9 @@ namespace Loreman.Dialogues.Tests
             public string NpcHash => "";
             public void WriteNpc(BuildManifest manifest, byte[] catalog, IReadOnlyDictionary<string, IReadOnlyList<StringTableEntry>> texts) { }
             public void RemoveNpc() { }
+            public string NpcLayoutHash => "";
+            public void WriteNpcLayout(BuildManifest manifest, byte[] layout) { }
+            public void RemoveNpcLayout() { }
         }
     }
 }

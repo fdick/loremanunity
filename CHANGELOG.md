@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0
+
+- **The Brain Monitor shows the brain as a graph, laid out as it is drawn in Loreman** (view **Graph**, the default; the lists it had are **Details**). States are blocks with their name and action; a composite, a parallel and a sub-brain are frames around their own graphs (what lay right of or below the card in Loreman moves over by as much as the frame is bigger); the start of each level, *At any time* with its arrows and *Back* are drawn. The active states are highlighted (the leaves most, with the time in the state and the status; every branch of a parallel), what an interrupt put aside is amber, a breakpoint is a red dot. Arrows have the colour of what they answered the last time they were judged (faint when their state is not active now), a label (the event, the result, the condition) and a tooltip with the reason and the values of the condition; one just taken flashes. Middle drag or Alt-drag moves, the wheel zooms, **Frame all**, **Follow active**; click a state for its transitions, *Set breakpoint* and *Enter state* (also by right click).
+- **The layout comes with the build** (`npc/layout.bin`, [BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md#npc-layout)): build the project again in a Loreman that writes it. The importer keeps it for the editor only (`Npc/{project}/Editor/NpcLayout.asset`, not Addressable, not in a player) and writes it again when its code changes; the importer version went up, so builds already in a project are imported again after the update (and a build the project is at without its layout counts as not synced after a recompile, so it is picked up even if the package update swallows that import). A damaged or oversized layout is left out with a warning; the rest of the build is synced. A brain without a layout (written in code, an older build) is arranged by itself. Older packages ignore the new part (checked: 0.18.0 passes its tests against the new builds).
+- For tools: `NpcInspector.LastVerdict(instance, transition)` and `NpcInspector.Transition(instance, transition)` (any transition, active or not), `NpcHistoryInfo.Sequence`. `ISyncTarget` has `NpcLayoutHash`, `WriteNpcLayout` and `RemoveNpcLayout` (implement them if you wrote a target of your own).
+- The *Do* box starts closed over the graph.
+- Measured (Editor, i7-13700KF, once): a program of 1001 states and 990 transitions: the model 3 ms, its elements about 100 ms, a look under 1 ms.
+- Not tested here: the window by hand in a real editor (the editor's own skin, docking, the mouse: drag, wheel, click, right click menu, tooltips), and Play Mode with a real scene. The pictures that were looked at were drawn offscreen by a runtime panel.
+
 ## 0.18.0
 
 - **Two samples for the NPC module (no change to the package itself).** Both have the scene, the scripts, a README of under 30 lines, and EditMode tests inside the sample (`Tests/`, with an asmdef of their own, like *NPC Basics*).
