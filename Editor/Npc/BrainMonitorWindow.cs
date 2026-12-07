@@ -22,7 +22,7 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// The Brain Monitor (Tools → Loreman → Brain Monitor). In Play Mode: the NPCs of the running game with filters, and for the one that is selected (in the list, or by selecting its object)
+    /// The NPC Monitor (Tools → Loreman → NPC Monitor). In Play Mode: the NPCs of the running game with filters, and for the one that is selected (in the list, or by selecting its object)
     /// what it does right now in words, its state machine as a graph drawn the way it is drawn in Loreman (<see cref="BrainGraphView"/>), why it does not go elsewhere, its memory (which can be
     /// edited), events and history; and buttons to send it an event, put it in a state, pause the world, step it, and stop it where a state is entered. Before Play Mode: the NPC Brains of the
     /// open scenes that have something wrong. What it decides and says is in <see cref="BrainMonitorModel"/>, <see cref="BrainWhy"/>, <see cref="BrainNow"/>, <see cref="BrainGraphModel"/> and
@@ -196,11 +196,10 @@ namespace Loreman.Dialogues.Editor
         private double _graphLooked = double.NegativeInfinity;
         private const double GraphAwaySeconds = 1;
 
-        [MenuItem("Tools/Loreman/Brain Monitor", false, 1002)]
+        [MenuItem("Tools/Loreman/NPC Monitor", false, 1002)]
         public static void Open()
         {
             var window = GetWindow<BrainMonitorWindow>();
-            window.titleContent = new GUIContent("Brain Monitor");
             window.minSize = new Vector2(520, 360);
         }
 
@@ -262,6 +261,7 @@ namespace Loreman.Dialogues.Editor
 
         private void OnEnable()
         {
+            titleContent = new GUIContent("NPC Monitor"); // here and not in Open: a window restored from a saved layout keeps the title it was saved with
             _model = new BrainMonitorModel(NameOf, ProfileOf) { Names = BrainNames.Find, Search = search, ProfileFilter = profile, StateFilter = stateFilter, FollowSelection = followSelection };
             _model.TickClassFilter = tickClass >= 0 ? (NpcTickClass?)(NpcTickClass)tickClass : null;
             _model.Changed += ScheduleRefresh;

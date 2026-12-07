@@ -8,7 +8,7 @@ using UnityEditor;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// The table “declaration — class — status” of the Loreman window: which of the declarations of a build have a class in the game, and whether it is made for the shape they have now.
+    /// The table “declaration — class — status” of the Loreman Settings window: which of the declarations of a build have a class in the game, and whether it is made for the shape they have now.
     /// The classes are found through the table the generator writes (<c>NpcActionRegistry</c>, marked <see cref="LoremanRegistryAttribute"/>); no class of the game is made.
     /// </summary>
     public static class NpcBindingTable

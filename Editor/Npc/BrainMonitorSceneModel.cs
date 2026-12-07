@@ -24,7 +24,7 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// What the Brain Monitor shows outside Play Mode: the NPC Brains (and the NPC Markers) of the open scenes that have something wrong, from the check of the scene
+    /// What the NPC Monitor shows outside Play Mode: the NPC Brains (and the NPC Markers) of the open scenes that have something wrong, from the check of the scene
     /// (<see cref="NpcSceneValidator"/>: no NPC picked, an NPC that is not in the project, a marker with no object, an action with no class, ...). It draws nothing. The scan is the caller's to
     /// time (the window looks again a moment after the scene changes), because it reads the imported catalogs.
     /// </summary>

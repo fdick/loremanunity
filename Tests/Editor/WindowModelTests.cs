@@ -12,7 +12,7 @@ using Loreman.Dialogues.Editor;
 
 namespace Loreman.Dialogues.Tests
 {
-    /// <summary>The parts of the Loreman window that decide things (the window itself only draws them).</summary>
+    /// <summary>The parts of the Loreman Settings window that decide things (the window itself only draws them).</summary>
     public class WindowModelTests
     {
         private LoremanSettings _settings;
@@ -273,6 +273,23 @@ namespace Loreman.Dialogues.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(window);
+            }
+        }
+
+        [Test]
+        public void A_window_has_its_title_without_being_opened_from_the_menu_as_one_restored_from_a_layout()
+        {
+            var settings = ScriptableObject.CreateInstance<LoremanWindow>();
+            var npcs = ScriptableObject.CreateInstance<BrainMonitorWindow>();
+            try
+            {
+                Assert.AreEqual("Loreman Settings", settings.titleContent.text);
+                Assert.AreEqual("NPC Monitor", npcs.titleContent.text);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(settings);
+                UnityEngine.Object.DestroyImmediate(npcs);
             }
         }
 

@@ -166,7 +166,7 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The code of the NPC declarations was asked for (the setting) after the sync and could not be made: say so to whoever runs the sync.</summary>
         public bool NpcCodeFailed { get; internal set; }
 
-        /// <summary>Why the graph layout of the NPCs could not be read (the rest was synced; the Brain Monitor arranges the states itself), or null.</summary>
+        /// <summary>Why the graph layout of the NPCs could not be read (the rest was synced; the NPC Monitor arranges the states itself), or null.</summary>
         public string LayoutWarning { get; internal set; }
 
         /// <summary>The build is the one the project already has: nothing was written.</summary>

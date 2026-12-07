@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace Loreman.Npc
 {
-    // What a tool (the Brain Monitor of the editor, a test, a debug screen in a game) may look at and do without knowing how an instance is made. Looking is read only: what a transition
+    // What a tool (the NPC Monitor of the editor, a test, a debug screen in a game) may look at and do without knowing how an instance is made. Looking is read only: what a transition
     // answered the last time it was judged is *recorded* while an instance is observed (NpcInstance.Observe, NpcWorld.Debug) and handed out here; nothing is asked of the game again,
     // so no condition runs twice and no query, chance or inventory is touched by looking.
 

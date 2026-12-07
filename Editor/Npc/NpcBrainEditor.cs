@@ -75,7 +75,7 @@ namespace Loreman.Dialogues.Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("Open in Brain Monitor", "Opens the Brain Monitor on this NPC: in Play Mode its state machine as it runs, before it the problems of this object."), GUILayout.Width(160)))
+                if (GUILayout.Button(new GUIContent("Open in NPC Monitor", "Opens the NPC Monitor on this NPC: in Play Mode its state machine as it runs, before it the problems of this object."), GUILayout.Width(160)))
                     BrainMonitorWindow.Open(brain);
             }
         }
@@ -86,7 +86,7 @@ namespace Loreman.Dialogues.Editor
         {
             if (!_inspection.HasCatalogs)
             {
-                EditorGUILayout.HelpBox("No NPCs are imported in this project. Add a .lorebuild that has NPCs and sync it (Tools → Loreman → Window): the NPCs are then listed here.", MessageType.Info);
+                EditorGUILayout.HelpBox("No NPCs are imported in this project. Add a .lorebuild that has NPCs and sync it (Tools → Loreman → Settings): the NPCs are then listed here.", MessageType.Info);
                 return;
             }
             if (!_inspection.IsPicked) EditorGUILayout.HelpBox("Pick the NPC of Loreman this object is.", MessageType.Info);

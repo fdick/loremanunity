@@ -9,7 +9,7 @@ namespace Loreman.Dialogues.Editor
 {
     /// <summary>
     /// Where the states of the NPCs are drawn in Loreman (<c>npc/layout.bin</c> of a build, Documentation~/BUILD_FORMAT.md, “NPC layout”): for each layout the place of every state by its stable key, and which
-    /// layout each NPC has. Only the editor reads it (the Brain Monitor draws the graph by it); the game does not run on it.
+    /// layout each NPC has. Only the editor reads it (the NPC Monitor draws the graph by it); the game does not run on it.
     /// <code>
     /// "LNPL" · u8 version(1) · varint layouts × record(varint states × (i64 stateKey · f32 x · f32 y)) · varint NPCs × record(guid npcId · varint layout(ref))
     /// </code>

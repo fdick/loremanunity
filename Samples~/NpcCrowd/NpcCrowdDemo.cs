@@ -97,7 +97,7 @@ namespace Loreman.Dialogues.Samples.NpcCrowdExample
             if (_crowd != null) NpcWorlds.Remove(_crowd.World);
             _crowd = crowd;
             count = crowd.Count;
-            NpcWorlds.Watch(crowd.World); // only so that Tools > Loreman > Brain Monitor lists this world; a game does not need it
+            NpcWorlds.Watch(crowd.World); // only so that Tools > Loreman > NPC Monitor lists this world; a game does not need it
             crowd.UseDistancePolicy = _policy;
             crowd.BudgetMilliseconds = _budget ? 0.3 : 0;
             if (_places == null || _places[0].Length < count)

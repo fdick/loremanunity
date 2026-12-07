@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- **The *Brain Monitor* is now the *NPC Monitor*** (*Tools → Loreman → NPC Monitor*, **Open in NPC Monitor** in the inspector of `NPC Brain`).
+- **The *Loreman* window is now *Loreman Settings*** (*Tools → Loreman → Settings*; before: *Tools → Loreman → Window*). *Select Settings Asset* is as it was.
+- Windows that are docked in a saved layout show the new titles. Class and file names did not change, so layouts and references are kept.
+
 ## 0.22.1
 
 - **The *Why* panel of the Brain Monitor says facts, not sentences.** One heading (*Not in Sleep*, *From Chat*), at most one short line when something other than the arrows is in the way (*Work is put aside; returns on Back*), and one row per arrow: badge, target, and only what the badge does not say (*hour >= 22 (now 14)*, *waits PlayerTalks*, *3.0 s left*, *Rest can't be interrupted*, *after success*).

@@ -10,7 +10,7 @@ using UnityEditor.Localization;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// The names the Brain Monitor shows instead of ids, from the catalogs the importer made, in the language of their project (as the pickers and the Quest Monitor have them). Each kind is read
+    /// The names the NPC Monitor shows instead of ids, from the catalogs the importer made, in the language of their project (as the pickers and the Quest Monitor have them). Each kind is read
     /// once, when it is first asked for, and kept until something is imported: the monitor asks several times a second. An id no catalog has, and one that two catalogs name differently, is not
     /// known.
     /// </summary>

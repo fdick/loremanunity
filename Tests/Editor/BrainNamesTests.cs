@@ -16,7 +16,7 @@ using Object = UnityEngine.Object;
 
 namespace Loreman.Dialogues.Tests
 {
-    /// <summary>The names the Brain Monitor shows instead of ids: in the sentences of the core, in the window, and where they come from (the imported catalogs, read once until something is imported).</summary>
+    /// <summary>The names the NPC Monitor shows instead of ids: in the sentences of the core, in the window, and where they come from (the imported catalogs, read once until something is imported).</summary>
     public class BrainNamesTests
     {
         private static readonly Guid Ring = new Guid("01a1a892-0000-7000-8000-000000000001");

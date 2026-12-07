@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 namespace Loreman.Dialogues.Tests
 {
     /// <summary>
-    /// The graph of the Brain Monitor: the layout a build brings (<c>npc/layout.bin</c>, also damaged), where the blocks and frames go (as drawn in Loreman, or arranged), what the colours and
+    /// The graph of the NPC Monitor: the layout a build brings (<c>npc/layout.bin</c>, also damaged), where the blocks and frames go (as drawn in Loreman, or arranged), what the colours and
     /// marks say, and that looking again does not make the elements again. The builds are the ones Loreman wrote (<c>Tests/Fixtures</c>).
     /// </summary>
     public class BrainGraphTests

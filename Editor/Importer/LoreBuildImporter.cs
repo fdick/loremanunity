@@ -10,7 +10,7 @@ namespace Loreman.Dialogues.Editor
     // version 2: the builds are imported again after the update of the package, which brings the quests of a build that is already synced into the project
     // version 3: the same for the NPCs of a build (the summary of the inspector counts them; the sync makes their catalog and table of words, see UnitySyncTarget.WriteNpc)
     // version 4: the same again, which brings the NPCs of a build that is already synced into the project (the sync imports them now)
-    // version 5: and the graph layout of the NPCs (npc/layout.bin), which the Brain Monitor draws by
+    // version 5: and the graph layout of the NPCs (npc/layout.bin), which the NPC Monitor draws by
     [ScriptedImporter(5, "lorebuild")]
     public sealed class LoreBuildImporter : ScriptedImporter
     {

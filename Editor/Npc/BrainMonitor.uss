@@ -1,4 +1,4 @@
-/* The Brain Monitor. Colours of the surroundings come from the theme of the editor, so both skins work; the colours that mean something (the tones) are the same in both. */
+/* The NPC Monitor. Colours of the surroundings come from the theme of the editor, so both skins work; the colours that mean something (the tones) are the same in both. */
 
 .bm-root Label {
     -unity-text-overflow-position: end;

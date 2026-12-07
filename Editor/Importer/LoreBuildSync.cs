@@ -23,13 +23,13 @@ namespace Loreman.Dialogues.Editor
                 if (SettingsValidator.HasErrorsOutsideNpc(issues))
                 {
                     foreach (var issue in issues)
-                        if (issue.Severity == IssueSeverity.Error && !SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Window)");
+                        if (issue.Severity == IssueSeverity.Error && !SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Settings)");
                     return null;
                 }
                 var importNpc = !SettingsValidator.BlocksNpcImport(issues);
                 var makeCode = importNpc && !SettingsValidator.BlocksNpcCode(issues);
                 foreach (var issue in issues)
-                    if (issue.Severity == IssueSeverity.Error && SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Window)");
+                    if (issue.Severity == IssueSeverity.Error && SettingsValidator.IsNpcSetting(issue)) Debug.LogError("Loreman: settings: " + issue.Message + " (Tools → Loreman → Settings)");
                 using (var file = LoreBuildFile.Open(Path.GetFullPath(assetPath)))
                 {
                     if (!Guid.TryParse(file.Manifest.projectId, out var projectId))
@@ -37,7 +37,7 @@ namespace Loreman.Dialogues.Editor
                     var report = BuildSynchronizer.Run(file, new UnitySyncTarget(settings, projectId), force, importNpc);
                     report.NpcSkipped = !importNpc && file.Manifest.npc != null && file.Manifest.npc.IsPresent;
                     Debug.Log($"{report} ({assetPath})" + (report.NpcSkipped ? " The NPCs were left out: a setting of them is wrong." : string.Empty));
-                    if (report.LayoutWarning != null) Debug.LogWarning($"Loreman: the Brain Monitor arranges the graphs itself, {report.LayoutWarning} ({assetPath})");
+                    if (report.LayoutWarning != null) Debug.LogWarning($"Loreman: the NPC Monitor arranges the graphs itself, {report.LayoutWarning} ({assetPath})");
                     // The classes of the game stand on the declarations of the NPCs: when those were written, the code made from them is made again (it never touches the game's own classes).
                     if (report.NpcWritten && settings.generateNpcCode)
                         report.NpcCodeFailed = !makeCode || !NpcCodegenEditor.AfterSync(settings, projectId);

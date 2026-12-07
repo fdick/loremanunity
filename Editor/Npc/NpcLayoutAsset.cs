@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// Where the states of one project's NPCs are drawn in Loreman, as the importer keeps it for the Brain Monitor: the <c>npc/layout.bin</c> of the build, as it is. It is a thing of the editor
+    /// Where the states of one project's NPCs are drawn in Loreman, as the importer keeps it for the NPC Monitor: the <c>npc/layout.bin</c> of the build, as it is. It is a thing of the editor
     /// only: its class is in the editor assembly, it lies in an <c>Editor</c> folder and it is not given to Addressables, so nothing of it goes into a player.
     /// </summary>
     public sealed class NpcLayoutAsset : ScriptableObject
@@ -34,7 +34,7 @@ namespace Loreman.Dialogues.Editor
                 }
                 catch (DialogueFormatException e)
                 {
-                    Debug.LogWarning("Loreman: the graph layout of the NPCs cannot be read, the Brain Monitor arranges the states itself. " + e.Message, this);
+                    Debug.LogWarning("Loreman: the graph layout of the NPCs cannot be read, the NPC Monitor arranges the states itself. " + e.Message, this);
                 }
                 return _parsed;
             }

@@ -158,7 +158,7 @@ namespace Loreman.Npc
             var world = new NpcWorld(registry, log);
             AttachQuests(world);
 #if UNITY_EDITOR
-            NpcWorldRegistry.Add(world); // the Brain Monitor lists it
+            NpcWorldRegistry.Add(world); // the NPC Monitor lists it
 #endif
             Created?.Invoke(world);
             return world;
@@ -184,7 +184,7 @@ namespace Loreman.Npc
         }
 
         /// <summary>
-        /// Lists a world for the Brain Monitor of the editor and does nothing else: no runner ticks it. For a game that makes a world and ticks it itself (<see cref="NpcWorld.Update"/> in its own loop);
+        /// Lists a world for the NPC Monitor of the editor and does nothing else: no runner ticks it. For a game that makes a world and ticks it itself (<see cref="NpcWorld.Update"/> in its own loop);
         /// <see cref="Add"/> and <see cref="Use"/> would have the runner tick it as well, twice. In a player build the call does nothing, so it needs no <c>#if UNITY_EDITOR</c>.
         /// </summary>
         public static void Watch(NpcWorld world)

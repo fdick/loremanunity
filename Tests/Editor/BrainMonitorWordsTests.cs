@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace Loreman.Dialogues.Tests
 {
-    /// <summary>What the Brain Monitor says in words (what the NPC does now, why it does not do something else), what it shows when there is nothing to show, and how it arranges itself.</summary>
+    /// <summary>What the NPC Monitor says in words (what the NPC does now, why it does not do something else), what it shows when there is nothing to show, and how it arranges itself.</summary>
     public class BrainMonitorWordsTests
     {
         private static readonly NpcEventType Shout = new NpcEventType("Shout");

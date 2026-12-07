@@ -11,15 +11,15 @@ Package Manager → Add package from git URL (or *from disk*). It depends on `co
 
 *Package Manager → Loreman → Samples → import **Basic Dialogue*** → open its scene → Play. The sample brings a demo build and everything else; see [Samples](#samples).
 
-## The Loreman window
+## The Loreman Settings window
 
-*Tools → Loreman → Window* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game), and the NPCs the [Brain Monitor](#brain-monitor-the-state-machine-of-an-npc-as-it-runs)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), all the settings of the importer with problems said as you type (*General*: output folder; *Dialogues & voice-overs*: Addressables group, one bundle per dialogue, how the recordings are imported; *Items*: Addressables group, compressing the pictures; *Quests*: Addressables group; *NPCs*: Addressables group, the folder and namespace of the NPC code, whether a sync makes it; *Languages*: creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items, quests and NPCs of the project (for the NPCs also the table of the classes the game has, and the buttons of the code generator). On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
+*Tools → Loreman → Settings* (the quests have a window of their own, the [Quest Monitor](#quest-monitor-the-quests-of-a-scene-and-of-the-running-game), and the NPCs the [NPC Monitor](#npc-monitor-the-state-machine-of-an-npc-as-it-runs)): the builds in the project and whether each is synced (Sync / Force sync / Show), **Add a .lorebuild file…** (copies a build into `Assets/Loreman/Builds`, synced at once), all the settings of the importer with problems said as you type (*General*: output folder; *Dialogues & voice-overs*: Addressables group, one bundle per dialogue, how the recordings are imported; *Items*: Addressables group, compressing the pictures; *Quests*: Addressables group; *NPCs*: Addressables group, the folder and namespace of the NPC code, whether a sync makes it; *Languages*: creating missing locales, language mapping), each language with the Unity locale it goes to and how much of it is translated, and the dialogues, items, quests and NPCs of the project (for the NPCs also the table of the classes the game has, and the buttons of the code generator). On a build machine: `Unity -batchmode -quit -projectPath … -executeMethod Loreman.Dialogues.Editor.LoremanCli.SyncAll` (exits with 1 when a sync fails).
 
 ## Workflow
 
 1. In Loreman, on the project list, press the hammer on the project (or right click → *Build for the game*). A `my-game.lorebuild` file is saved.
 2. Put it anywhere under `Assets/` of the Unity project (or use the window above). Replacing it later is enough: **it is synced when it is imported**, and again after a recompile if the project is not at a build yet (or use *Tools → Loreman → Sync All Builds*). The first sync also makes the *Localization Settings* asset when the project has none.
-3. The importer makes, in `Assets/Loreman/Generated` (settings: *Tools → Loreman → Window*, section *Settings*; the same ones are on the asset, *Tools → Loreman → Select Settings Asset*), only what changed:
+3. The importer makes, in `Assets/Loreman/Generated` (settings: *Tools → Loreman → Settings*, section *Settings*; the same ones are on the asset, *Tools → Loreman → Select Settings Asset*), only what changed:
    - `Catalogs/{project}.asset` — the small list of dialogues, speakers and languages of **one Loreman project** (Addressable `loreman/catalog/{project}`, label `loreman.catalog`). Every build has a catalog of its own, so **builds of different projects live side by side** (your game's build and the samples' demo build, say); syncing one never touches the other. Two files of the same project replace each other;
    - `Dialogues/{id}.asset` — one graph per dialogue (Addressable `loreman/dialogues/{id}`, a bundle of its own);
    - one Unity Localization **string table per dialogue** (`LoremanDialogue_{id}`) and one for the speakers (`LoremanSpeakers`), with the Unity locales the project lacks;
@@ -174,7 +174,7 @@ The quests live in the shared `QuestSystem` (`LoremanQuests`), not in the scene,
 
 ### Quest Monitor: the quests of a scene and of the running game
 
-Open *Tools → Loreman → Quest Monitor* (or the **Quest Monitor…** button of the Loreman window) and dock it where you like. It is a window of the editor; nothing of it is in a build of the game.
+Open *Tools → Loreman → Quest Monitor* (or the **Quest Monitor…** button of the Loreman Settings window) and dock it where you like. It is a window of the editor; nothing of it is in a build of the game.
 
 #### Before Play Mode: what the open scenes do with the quests
 
@@ -207,7 +207,7 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 | **NPC Basics** | `BrainBuilder`, `NpcWorld`, a minimal `IMovement`; a patrol and an alarm that interrupts it and goes *Back* | nothing (no build, no UI package) |
 | **NPC From Loreman** | NPCs made in Loreman: `NPC Brain`, `NPC Marker`, `Transform Movement`, the generated classes filled in by hand; alarm, talk, sleep at night | its own build, `NpcGuard.lorebuild` |
 | **NPC Talk** | interrupt and return as a conversation: a real `DialoguePlayer` dialogue, `NpcDialogueAdapter`, a quest given by the villager (`StartChain`) and `NpcQuestAdapter`, `StateEntered` | its own build, `NpcTalk.lorebuild` (one dialogue, one quest); the brain is written in code |
-| **NPC Crowd** | 1000 to 2000 NPCs with no GameObject: `NpcBodylessMovement`, `NpcDistanceLod`, the counters of the scheduler, a budget, `Save` / `Load` of the whole crowd, Brain Monitor on a world you tick yourself | nothing |
+| **NPC Crowd** | 1000 to 2000 NPCs with no GameObject: `NpcBodylessMovement`, `NpcDistanceLod`, the counters of the scheduler, a budget, `Save` / `Load` of the whole crowd, NPC Monitor on a world you tick yourself | nothing |
 
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
@@ -318,7 +318,7 @@ the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, 
 - one Unity Localization **string table** `LoremanNpc_{project}`: the names, descriptions and lines, a string for each language. A language an NPC is not translated into has none, and the game falls back to the language of the project.
 
 They are remade **only when the code of the NPC part of the build changed** (the hash of `npc.bin` and of all the NPC texts); a build without NPCs takes those of an older build away. A build whose NPC data breaks a rule of the core is refused before anything is written.
-The Loreman window has the section **NPCs in the project**: the NPCs, how many brain programs and declarations there are, the size of the data, and the table *declaration — class — status* below.
+The Loreman Settings window has the section **NPCs in the project**: the NPCs, how many brain programs and declarations there are, the size of the data, and the table *declaration — class — status* below.
 
 **In the game:**
 
@@ -337,7 +337,7 @@ Debug.Log(npcs.NameOf(npcs.Get(guardReference)));            // in the language 
 `NpcDatabase` lists `Actions`, `Queries`, `Events`, `Markers`, `Shared`, `Programs` and `Npcs` (of every project; `DataOf(projectId)` is the build of one), finds an NPC by id, `NpcReference` or name (`Get`, `TryGet`, `Find`), and gives `NameOf`, `DescriptionOf`, `SpeakerNameOf` and `TextOf(npc, line)` for the words. An **`NpcReference`** field in a
 component is picked from a list with a search box, like a `QuestReference`; it keeps only the id of the NPC in Loreman.
 
-**The code.** After a sync that brought other NPCs (setting *Generate NPC Code*; also *Tools → Loreman → NPC → Generate code*, the button in the window, and `LoremanCli.GenerateNpcCode` on a build machine) the package writes C# into the *NPC Code Folder* (`Assets/Loreman/Npc`):
+**The code.** After a sync that brought other NPCs (setting *Generate NPC Code*; also *Tools → Loreman → NPC → Generate code*, the button in the Loreman Settings window, and `LoremanCli.GenerateNpcCode` on a build machine) the package writes C# into the *NPC Code Folder* (`Assets/Loreman/Npc`):
 
 ```
 Generated/   SleepActionBase.g.cs, NpcEvents.g.cs, NpcQueries.g.cs, NpcMemory.g.cs, NpcActionRegistry.g.cs   — written again every time
@@ -382,7 +382,7 @@ public sealed class SleepAction : SleepActionBase
 A class of yours (`Actions/`, `Queries/`) is **never written again** once it exists, and a class that is somewhere else in the project is not made again. *Tools → Loreman → NPC → Generate code* shows nothing but the Console line; *Apply renames*, *Rebind ids* and *Clean up* ask first.
 
 **A class is missing or out of date.** The game does not crash. When the table is bound (`NpcActionRegistry.Register`, or `npcs.Bind(...)`) a declaration with no class, or with a class made for another shape of it (the signature differs: you synced a newer build and did not generate), is told **once** with an error in the Console; the states that use it fail
-and the NPC goes on, a condition that asks a query without a class is false. The table in the Loreman window shows each declaration, its class and the status (*ready*, *no class*, *out of date*, *found by name*, *class could not be made*, *class without a declaration*) and the report is `NpcBindReport`.
+and the NPC goes on, a condition that asks a query without a class is false. The table in the Loreman Settings window shows each declaration, its class and the status (*ready*, *no class*, *out of date*, *found by name*, *class could not be made*, *class without a declaration*) and the report is `NpcBindReport`.
 
 **A copy of a Loreman project** gets new ids for everything, so the ids in your code no longer match. What is not found by id is looked for by its **name and shape** (the types of the parameters, the number of outcomes; exactly one must fit), with a warning, and works. A sync does **not** write over the code of another project (it cannot tell a copy from a second project): it says so in the Console, the window shows a note, and `SyncAll` exits with 1. *Rebind ids* (menu, window, `RebindNpcIds`) takes that code over to the new ids and keeps its C# names and your classes (a class that an earlier run made on its own for the new ids, and nobody wrote in, is dropped for it); *Generate code* by hand asks whether it is a copy, or makes a folder of its own for another project.
 
@@ -476,9 +476,9 @@ A save holds, **for each NPC** (`NpcInstanceSave`): its instance id (`NpcBrain` 
 
 What is not saved: the movements of the bodies (an NPC that was walking asks its `IMovement` again) and the objects of the scene. An NPC that was taken out of the world loses its state, unless its `NpcBrain` has **Keep State When Disabled** (`brain.KeepStateWhenDisabled`, off by default): disabling or destroying the object then keeps the state as a record that waits in the world (`world.Park(instance)` does it for an instance you remove yourself), a save writes it and spawning the NPC again gives it back, which is what a streamed scene or a pool wants. It is not kept while the application quits or the world ticks. `Save` and `Load` throw when they are called from an action (the world is being ticked, saved or loaded: an action's `OnEnter(Restore)`, `Load`, `Save` and `OnExit` too); a record is given to an NPC that is spawned from an action all the same.
 
-### Brain Monitor: the state machine of an NPC as it runs
+### NPC Monitor: the state machine of an NPC as it runs
 
-Open *Tools → Loreman → Brain Monitor* (or **Brain Monitor…** in the Loreman window, or **Open in Brain Monitor** at the bottom of the inspector of an `NPC Brain`) and dock it where you like. It is a window of the editor; nothing of it is in a build of the game (the registry of worlds is `#if UNITY_EDITOR`; the recording in the core costs a test of a null field while it is off).
+Open *Tools → Loreman → NPC Monitor* (or **NPC Monitor…** in the Loreman Settings window, or **Open in NPC Monitor** at the bottom of the inspector of an `NPC Brain`) and dock it where you like. It is a window of the editor; nothing of it is in a build of the game (the registry of worlds is `#if UNITY_EDITOR`; the recording in the core costs a test of a null field while it is off).
 
 **Before Play Mode** it lists the `NPC Brain`s (and `NPC Marker`s) of the open scenes that have something wrong, the worst first: no NPC picked, an NPC that is not in the project, a marker with no object, an action with no class, two NPCs with one instance id (the check of *Tools → Loreman → NPC → Check Scene*, `NpcSceneValidator`). Click a row to select and ping the object; *Show all NPC Brains* lists the healthy ones too.
 
@@ -558,7 +558,7 @@ A choice always waits for the player. Leaving the clip or stopping the timeline 
 
 ## Size
 
-A `.lorebuild` is a transport file: the voice-overs go into it as they were uploaded to Loreman (an mp3 is already compressed, so zipping does not help), so a project with a few long recordings gives a big file. **The game is smaller:** when the importer imports a recording it sets Unity's audio import settings for speech (*Tools → Loreman → Window*, section *Settings → Dialogues & voice-overs*; applied once per recording, and a change you make to a clip's own import settings afterwards is kept):
+A `.lorebuild` is a transport file: the voice-overs go into it as they were uploaded to Loreman (an mp3 is already compressed, so zipping does not help), so a project with a few long recordings gives a big file. **The game is smaller:** when the importer imports a recording it sets Unity's audio import settings for speech (*Tools → Loreman → Settings*, section *Settings → Dialogues & voice-overs*; applied once per recording, and a change you make to a clip's own import settings afterwards is kept):
 
 | | Unity's defaults | Loreman (default settings) |
 |---|---|---|
@@ -593,13 +593,13 @@ Each has a README next to its script. The first two, the Quests and the Timeline
 
 | Assembly | Knows | Holds |
 |---|---|---|
-| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `NpcBuildReader`, `BrainProgram`, `NpcWorld`, `NpcInstance`, and what the Brain Monitor reads: `NpcInspector`, `NpcSnapshot`) |
+| `Loreman.Dialogues.Core` | no Unity at all | the binary readers, the graph model, `DialogueSession` (the state machine), `LoremanNames`; the NPC core (`Loreman.Npc`: `BrainBuilder`, `NpcBuildReader`, `BrainProgram`, `NpcWorld`, `NpcInstance`, and what the NPC Monitor reads: `NpcInspector`, `NpcSnapshot`) |
 | `Loreman.Dialogues.Runtime` | Unity, Addressables, Localization | `DialogueLibrary` (loads every catalog; loading, reference counting), `IAssetLoader`/`IDialogueTextSource`/`IDialogueAudioSource` and their Addressables/Localization implementations, `DialogueConversation`, `DialogueService`, `DialogueReference` |
 | `Loreman.Dialogues.Runtime` — items | Unity, Addressables, Localization | `ItemCatalog`, `ItemDatabase` / `ItemDefinition` / `LoremanItems`, `ItemReference`, `InventoryComponent`; the engine-free part (`ItemsReader`, `Inventory`) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — NPCs | Unity, Addressables, Localization | `NpcCatalog`, `NpcDatabase` / `LoremanNpcs`, `NpcReference`, `NpcWorlds` and `NpcWorldRunner`, `NpcBrain`, `NpcMarker`, `TransformMovement`, `NpcQuestAdapter` / `NpcDialogueAdapter`, `NpcLods`, `NpcWorldRegistry` (the editor's list of worlds); the engine-free part (the whole of `Loreman.Npc`, the scheduler included) is in `Loreman.Dialogues.Core` |
 | `Loreman.Dialogues.Runtime` — quests | Unity, Addressables, Localization | `QuestCatalog`, `QuestDatabase` / `QuestSystem` / `LoremanQuests`, `QuestReference`, `QuestSystemComponent`, the triggers; the engine-free part (`QuestsReader`, `QuestJournal`) is in `Loreman.Dialogues.Core`. The zone triggers are compiled where the built-in physics modules are on |
 | `Loreman.Dialogues.Timeline` | Unity, Timeline (only where `com.unity.timeline` ≥ 1.6 is installed) | `DialogueTrack`, `DialogueClip`, and `DialogueClipController` (the rules of a clip, tested with fakes) |
-| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides about the running game; `QuestSceneScanner`, `QuestCatalogIndex` and `QuestSceneModel` about the open scenes; `QuestMonitorWindow` and `QuestSceneView` draw), the Brain Monitor (`BrainMonitorModel` decides about the running NPCs, `BrainGraphModel` where the blocks and arrows of the graph go and what they show, `BrainGraphRouter` the ways around the blocks, `BrainNames` the names of what an id refers to, `NpcLayoutData` reads the places of a build, `BrainMonitorSceneModel` about the brains of the open scenes, `BrainMonitorLook` has the colours and words; `BrainMonitorWindow` and `BrainGraphView` draw) |
+| `Loreman.Dialogues.Editor` | the editor | `.lorebuild` reader, `SyncPlan`, `BuildSynchronizer` (the rules), `UnitySyncTarget` (the writes, scoped to one project), voice-over import settings, importer, auto-sync, `LoremanCli`, the Loreman Settings window (`SettingsValidator`, `LanguageRows`, `BuildListing` decide; `LoremanWindow` draws), the Quest Monitor (`QuestMonitorModel` decides about the running game; `QuestSceneScanner`, `QuestCatalogIndex` and `QuestSceneModel` about the open scenes; `QuestMonitorWindow` and `QuestSceneView` draw), the NPC Monitor (`BrainMonitorModel` decides about the running NPCs, `BrainGraphModel` where the blocks and arrows of the graph go and what they show, `BrainGraphRouter` the ways around the blocks, `BrainNames` the names of what an id refers to, `NpcLayoutData` reads the places of a build, `BrainMonitorSceneModel` about the brains of the open scenes, `BrainMonitorLook` has the colours and words; `BrainMonitorWindow` and `BrainGraphView` draw) |
 
 Everything the game touches in the outside world goes through a small interface (`IAssetLoader`, `IDialogueTextSource`, `IDialogueAudioSource`, `ISyncTarget`), so each part is tested with
 a fake. The file format is described in [Documentation~/BUILD_FORMAT.md](Documentation~/BUILD_FORMAT.md). Tests: *Window → General → Test Runner → EditMode*

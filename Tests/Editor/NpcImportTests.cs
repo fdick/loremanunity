@@ -147,7 +147,7 @@ namespace Loreman.Dialogues.Tests
             Assert.AreEqual(4, layout.Layout.NpcCount);
             Assert.AreEqual(layout.ContentHash, Target().NpcLayoutHash);
             var npc = AssetDatabase.LoadAssetAtPath<NpcCatalog>(_settings.NpcCatalogPath(Project)).Data.Npcs[0];
-            Assert.IsNotNull(NpcLayoutLocator.Find(npc.Id, npc.Program), "the Brain Monitor finds it");
+            Assert.IsNotNull(NpcLayoutLocator.Find(npc.Id, npc.Program), "the NPC Monitor finds it");
             Assert.IsTrue(Sync().WasUpToDate);
 
             // a card was moved in Loreman: the layout is written again, the NPCs are not

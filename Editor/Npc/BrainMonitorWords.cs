@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Loreman.Dialogues.Editor
 {
-    // What the Brain Monitor says in words and how it arranges itself. All of it decides from plain data and draws nothing, so it is tested without a window.
+    // What the NPC Monitor says in words and how it arranges itself. All of it decides from plain data and draws nothing, so it is tested without a window.
 
     /// <summary>How an NPC is, for the colour of the “now” banner.</summary>
     internal enum BrainNowTone

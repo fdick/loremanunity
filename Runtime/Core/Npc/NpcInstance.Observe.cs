@@ -6,7 +6,7 @@ using Loreman.Quests;
 
 namespace Loreman.Npc
 {
-    // Looking at an instance from outside (docs/NPC.ru.md §6.6, the Brain Monitor). While an instance is observed it writes down what its transitions answered, what its conditions were made of, which
+    // Looking at an instance from outside (docs/NPC.ru.md §6.6, the NPC Monitor). While an instance is observed it writes down what its transitions answered, what its conditions were made of, which
     // transitions it made and what became of its events: into arrays made when the observing begins, so a tick of an observed instance allocates nothing either. While it is not observed every
     // hook is one test of a null field. Nothing is ever asked of the game for a tool: a condition is not worked out again (that would roll a chance twice, or ask a query that is not free), what was
     // answered in the tick is what is shown.

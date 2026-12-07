@@ -12,7 +12,7 @@ using UnityEngine.UIElements;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// The window of the package (Tools → Loreman → Window): the builds in the project and whether they are synced, the settings of the importer
+    /// The settings window of the package (Tools → Loreman → Settings): the builds in the project and whether they are synced, the settings of the importer
     /// (with problems said at once), the languages and the Unity locales they go to, and the dialogues of the catalog.
     /// The window only shows and asks; what is decided and done lives in <see cref="SettingsValidator"/>, <see cref="LanguageRows"/>,
     /// <see cref="BuildListing"/> and <see cref="LoreBuildSync"/>, which are tested without it.
@@ -32,15 +32,20 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _npcs;
         private Label _status;
 
-        [MenuItem("Tools/Loreman/Window", false, 1000)]
+        private const string WindowTitle = "Loreman Settings";
+
+        [MenuItem("Tools/Loreman/Settings", false, 1000)]
         public static void Open()
         {
             var window = GetWindow<LoremanWindow>();
-            window.titleContent = new GUIContent("Loreman");
             window.minSize = new Vector2(420, 360);
         }
 
-        private void OnEnable() => EditorApplication.projectChanged += Refresh;
+        private void OnEnable()
+        {
+            titleContent = new GUIContent(WindowTitle); // here and not in Open: a window restored from a saved layout keeps the title it was saved with
+            EditorApplication.projectChanged += Refresh;
+        }
 
         private void OnDisable() => EditorApplication.projectChanged -= Refresh;
 
@@ -92,7 +97,7 @@ namespace Loreman.Dialogues.Editor
 
             root.Add(Section("NPCs in the project"));
             root.Add(new Button(() => NpcCodegenEditor.GenerateAll(CodegenMode.Generate, true)) { text = "Generate code", tooltip = "Makes the C# classes of the NPC declarations (also Tools → Loreman → NPC → Generate code). Your own classes are never changed.", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
-            root.Add(new Button(BrainMonitorWindow.Open) { text = "Brain Monitor…", tooltip = "The NPC Brains of the open scene that have a problem, and in Play Mode the state machine of an NPC as it runs: active path, what each transition answered, memory, events, history (also Tools → Loreman → Brain Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
+            root.Add(new Button(BrainMonitorWindow.Open) { text = "NPC Monitor…", tooltip = "The NPC Brains of the open scene that have a problem, and in Play Mode the state machine of an NPC as it runs: active path, what each transition answered, memory, events, history (also Tools → Loreman → NPC Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             _npcs = new VisualElement();
             root.Add(_npcs);
 

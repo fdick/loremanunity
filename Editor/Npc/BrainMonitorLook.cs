@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Loreman.Dialogues.Editor
 {
-    /// <summary>The colours and short words the Brain Monitor puts on what a transition answered and what a state is doing. Kept apart from the window so that every answer is known to have both.</summary>
+    /// <summary>The colours and short words the NPC Monitor puts on what a transition answered and what a state is doing. Kept apart from the window so that every answer is known to have both.</summary>
     internal static class BrainMonitorLook
     {
         // the colours of the six things an answer can mean to somebody who waits for it (the badges of the window are tinted the same)

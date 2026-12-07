@@ -10,7 +10,7 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 namespace Loreman.Dialogues.Tests
 {
     /// <summary>
-    /// Looking inside an NPC (the Brain Monitor's side of the core): what a transition answered the last time it was judged and why, recorded while the instance runs and handed out as a snapshot,
+    /// Looking inside an NPC (the NPC Monitor's side of the core): what a transition answered the last time it was judged and why, recorded while the instance runs and handed out as a snapshot,
     /// the history and the log, memory that is set from outside, pause, step, breakpoints, and entering a state by key. None of it may change what the NPC does, or work a condition out again.
     /// </summary>
     public class NpcObserveTests

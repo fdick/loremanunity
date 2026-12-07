@@ -15,5 +15,5 @@ A villager (the orange cube) patrols between two points. Walk the white cube up 
 The scene is a plane, three flat cylinders and cubes, and one object, **NPC Talk**, that has the script. To use your own dialogue and quest, change the three ids at the top of `NpcTalkDemo.cs` (the sample's build is made by `Tools~/SampleScenes/NpcTalk/make_demo.py`).
 `Tests/` holds EditMode tests (they need the Test Framework package): the patrol, the interrupt and the return, the quest given once, the thanks, the timeout. They run the brain without a scene.
 
-To watch the brain run, open *Tools → Loreman → Brain Monitor* in Play Mode (the sample lists its world with `NpcWorlds.Watch`).
-The dialogue and the quest texts come from Unity Localization tables made on import: if the Console says the build is not synced, use *Tools → Loreman → Window → Sync*.
+To watch the brain run, open *Tools → Loreman → NPC Monitor* in Play Mode (the sample lists its world with `NpcWorlds.Watch`).
+The dialogue and the quest texts come from Unity Localization tables made on import: if the Console says the build is not synced, use *Tools → Loreman → Settings → Sync*.

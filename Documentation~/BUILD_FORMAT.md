@@ -248,7 +248,7 @@ npc         = guid id · i64 name · i64 description · guid speaker · i64 spea
 
 #### NPC layout
 
-**`npc/layout.bin`** says where each state of an NPC's program is drawn in Loreman's graph editor, so that a tool of the game (the Brain Monitor of the Unity package) can show the graph the way it was drawn. The game does not run
+**`npc/layout.bin`** says where each state of an NPC's program is drawn in Loreman's graph editor, so that a tool of the game (the NPC Monitor of the Unity package) can show the graph the way it was drawn. The game does not run
 on it, and it is a part of its own: `npc/npc.bin` does not change when somebody moves a card (nor does `npc.hash`; `npc.layoutHash` and `contentHash` do), and a reader that does not know the part loses nothing (package 0.18.0 and
 older ignore it and the two manifest fields).
 

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Loreman.Npc
 {
     /// <summary>
-    /// The worlds of NPCs that are alive, so that the Brain Monitor of the editor can find the ones of the running game. Nothing of it is in a player build. The references are weak: a world that
+    /// The worlds of NPCs that are alive, so that the NPC Monitor of the editor can find the ones of the running game. Nothing of it is in a player build. The references are weak: a world that
     /// nobody removes is still collected. <see cref="NpcWorlds"/> lists the worlds it makes (<c>CreateWorld</c>) or is given (<c>Use</c>, <c>Add</c>: the runner ticks those); a world a game makes and ticks by itself is listed with <c>NpcWorlds.Watch</c>, which does not have the runner tick it.
     /// </summary>
     internal static class NpcWorldRegistry

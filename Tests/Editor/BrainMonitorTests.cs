@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 namespace Loreman.Dialogues.Tests
 {
-    /// <summary>The Brain Monitor: the registry of live worlds, what the window lists and does (its model), the problems of the open scenes, and the elements the window makes of that.</summary>
+    /// <summary>The NPC Monitor: the registry of live worlds, what the window lists and does (its model), the problems of the open scenes, and the elements the window makes of that.</summary>
     public class BrainMonitorTests
     {
         private static readonly NpcEventType Shout = new NpcEventType("Shout", new[] { new NpcParam("loud", NpcValueType.Int), new NpcParam("who", NpcValueType.Text, NpcValue.Text("someone")) }, 3f);

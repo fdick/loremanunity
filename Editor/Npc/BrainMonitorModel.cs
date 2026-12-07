@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Loreman.Dialogues.Editor
 {
-    /// <summary>Why the Brain Monitor lists NPCs, or why it cannot.</summary>
+    /// <summary>Why the NPC Monitor lists NPCs, or why it cannot.</summary>
     internal enum BrainMonitorStatus
     {
         NotPlaying,
@@ -60,7 +60,7 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// What the Brain Monitor shows and does: which world, which NPCs pass the filters, which one is selected (also following the selection of Unity), its snapshot, and what each button does to it.
+    /// What the NPC Monitor shows and does: which world, which NPCs pass the filters, which one is selected (also following the selection of Unity), its snapshot, and what each button does to it.
     /// It draws nothing, so it is tested without a window, and it asks nothing of the game that looking does not need: it reads <see cref="NpcInspector.Snapshot"/>, which is what the instance
     /// recorded while it ran. The selected instance is made to record (<see cref="NpcInstance.Observe"/>) while it is selected, and only then, unless <see cref="RecordAll"/> asks for every one.
     /// </summary>

@@ -50,7 +50,7 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
 
             // The world, the brain and the villager. TransformMovement is the package's simplest body (it slides the transform to where the brain says).
             _world = new NpcWorld(new NpcRegistry(), new UnityLog());
-            NpcWorlds.Watch(_world); // only so that Tools > Loreman > Brain Monitor lists this world; a game does not need it
+            NpcWorlds.Watch(_world); // only so that Tools > Loreman > NPC Monitor lists this world; a game does not need it
             var legs = villager.gameObject.AddComponent<TransformMovement>();
             var brain = NpcTalkBrain.Build(At(pointA), At(pointB), ChainId);
             _npc = _world.Spawn(brain, new NpcSpawn { Id = "villager", Movement = legs });
@@ -67,7 +67,7 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
             _dialogues.Finished += () => _line = null;
             _dialogues.Failed += e =>
             {
-                _error = e.Message + "\n\nIs the build synced? Tools > Loreman > Window.";
+                _error = e.Message + "\n\nIs the build synced? Tools > Loreman > Settings.";
                 var ended = new NpcEvent(NpcBuiltinEvents.DialogueEnded); // no dialogue is coming: tell the villager what the adapter would have, or he waits for the timeout
                 ended.Set(0, NpcValue.Dialogue(DialogueId));
                 ended.Set(1, NpcValue.Bool(false));
@@ -92,7 +92,7 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
             }
             catch (Exception e)
             {
-                _error = e.Message + "\n\nIs the build synced? Tools > Loreman > Window.";
+                _error = e.Message + "\n\nIs the build synced? Tools > Loreman > Settings.";
                 Debug.LogException(e);
             }
         }
