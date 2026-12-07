@@ -374,6 +374,61 @@
     background-color: var(--unity-colors-helpbox-background);
 }
 
+/* ── in and out of the picked state ── */
+
+.bm-state-links {
+    border-bottom-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    padding-bottom: 4px;
+    margin-bottom: 2px;
+}
+
+.bm-links-head {
+    margin: 5px 6px 1px 6px;
+}
+
+.bm-swatch {
+    width: 12px;
+    height: 4px;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.bm-link-heading {
+    font-size: 11px;
+    -unity-font-style: italic;
+    opacity: 0.7;
+    margin: 2px 6px 0 10px;
+    white-space: normal;
+}
+
+.bm-link-line {
+    margin: 0 4px;
+    padding: 0 2px 0 6px;
+    min-height: 19px;
+    border-radius: 3px;
+}
+
+.bm-inherited .bm-link-line {
+    padding-left: 14px;
+}
+
+/* each stays whole and the trigger goes under the name where there is no room: a label squeezed beside it wraps without making the row taller */
+.bm-link-line .bm-arrow-words Label {
+    flex-shrink: 0;
+    max-width: 100%;
+}
+
+.bm-link-line .bm-badge {
+    margin: 0 0 0 4px;
+}
+
+.bm-jump {
+    flex-shrink: 0;
+    margin: 0 0 0 4px;
+    padding: 0 6px;
+}
+
 .bm-group {
     -unity-font-style: bold;
     font-size: 11px;

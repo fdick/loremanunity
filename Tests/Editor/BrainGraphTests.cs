@@ -1143,12 +1143,12 @@ namespace Loreman.Dialogues.Tests
             Assert.AreEqual("×3", there.Words);
             Assert.AreEqual("success", back.Words);
 
-            var rows = graph.Connections(npc.Program.FindState("Walk")).Select(e => BrainWhy.Connection(npc.Program, e, NpcInspector.Transition(npc, e.Transition)).ToString()).ToList();
+            var rows = graph.Edges.Select(e => BrainWhy.Connection(npc.Program, e, NpcInspector.Transition(npc, e.Transition)).ToString()).ToList();
             Assert.AreEqual(4, rows.Count);
             CollectionAssert.Contains(rows, "[×3] Walk → Rest · on Shout");
             CollectionAssert.Contains(rows, "[×3] Walk → Rest · after success");
             CollectionAssert.Contains(rows, "[×3] Walk → Rest · if go == true");
-            Assert.AreEqual("Rest → Walk · after success", rows[3], "the way in comes after the ways out");
+            Assert.AreEqual("Rest → Walk · after success", rows[3]);
 
             var view = new BrainGraphView { FixedSize = new Vector2(1200, 700), Clock = () => 0, Describe = e => "one " + e.Transition };
             view.Show(graph);
@@ -1264,8 +1264,161 @@ namespace Loreman.Dialogues.Tests
             foreach (var edge in graph.Edges) Assert.AreEqual(edge.From == fight || edge.To == fight, view.Lit(edge), "a picked state: " + edge);
         }
 
+        // ── in and out of a state ──
+
+        private static readonly NpcEventType Alarm = new NpcEventType("Alarm");
+
+        private static BrainBuilder Beat()
+        {
+            var b = new BrainBuilder("beat");
+            var go = b.Memory("go", false);
+            var patrol = b.Composite("Patrol");
+            var walk = patrol.Probe("Walk");
+            var rest = patrol.Probe("Rest");
+            patrol.Start(walk);
+            var fight = b.Probe("Fight");
+            var home = b.Probe("Home");
+            walk.To(rest).When(NpcWhen.True(go));
+            walk.To(rest).On(Shout);
+            rest.OnSuccess(walk);
+            patrol.To(home).When(NpcWhen.True(go));
+            home.OnSuccess(patrol);
+            b.Any(fight).On(Alarm).Interrupt();
+            fight.OnFinished(BrainBuilder.Back);
+            b.Start(patrol);
+            return b;
+        }
+
+        private static (List<string> In, List<string> Out, string Counts) InOut(NpcInstance npc, string path)
+        {
+            var sections = BrainWhy.Sections(NpcInspector.Snapshot(npc), npc.Program.FindState(path), i => NpcInspector.Transition(npc, i));
+            return (sections.In.Select(r => r.ToString()).ToList(), sections.Out.Select(r => r.ToString()).ToList(), sections.InCount + "/" + sections.OutCount);
+        }
+
+        private static NpcInstance Watched(BrainBuilder brain)
+        {
+            var rig = new NpcRig();
+            var npc = rig.Spawn(brain);
+            npc.Observe = true;
+            rig.Tick();
+            return npc;
+        }
+
         [Test]
-        public void The_panel_lists_the_connections_of_the_picked_state()
+        public void In_and_out_of_a_state_are_its_own_arrows_one_by_one_and_the_inherited_ones_stand_apart()
+        {
+            var npc = Watched(Beat());
+
+            var walk = InOut(npc, "Patrol/Walk");
+            Assert.AreEqual("1/2", walk.Counts);
+            CollectionAssert.AreEqual(new[] { "← Rest · after success", "Start of Patrol", "Inherited: into Patrol (starts here)", "← Home · after success" }, walk.In);
+            CollectionAssert.AreEqual(new[]
+            {
+                "→ Rest · if go == true [False]", "→ Rest · on Shout [Waiting]",
+                "Inherited: at any time", "→ Fight · on Alarm [Waiting]",
+                "Inherited from Patrol", "→ Home · if go == true [False]",
+            }, walk.Out);
+
+            var rest = InOut(npc, "Patrol/Rest");
+            Assert.AreEqual("2/1", rest.Counts);
+            CollectionAssert.AreEqual(new[] { "← Walk · if go == true [False]", "← Walk · on Shout [Waiting]" }, rest.In, "two arrows of one pair, one by one");
+            Assert.AreEqual("→ Walk · after success", rest.Out[0], "an arrow that is not looked at needs no badge");
+
+            var patrol = InOut(npc, "Patrol");
+            CollectionAssert.AreEqual(new[] { "← Home · after success", "Start of the brain" }, patrol.In);
+            CollectionAssert.AreEqual(new[] { "→ Home · if go == true [False]", "Inherited: at any time", "→ Fight · on Alarm [Waiting]" }, patrol.Out);
+
+            var fight = InOut(npc, "Fight");
+            Assert.AreEqual("1/1", fight.Counts);
+            CollectionAssert.AreEqual(new[] { "← At any time · on Alarm [Waiting]" }, fight.In);
+            CollectionAssert.AreEqual(new[] { "→ Back · when done" }, fight.Out, "the “any time” arrow into it is not listed again");
+
+            var sections = BrainWhy.Sections(NpcInspector.Snapshot(npc), npc.Program.FindState("Fight"), i => NpcInspector.Transition(npc, i));
+            Assert.AreEqual(-1, sections.In[0].Jump);
+            Assert.AreEqual(-1, sections.Out[0].Jump);
+            StringAssert.Contains("Waiting for the event Alarm.", sections.In[0].Detail);
+        }
+
+        [Test]
+        public void The_exits_of_a_sub_brain_lead_on_by_the_arrows_that_wait_for_them()
+        {
+            var b = new BrainBuilder("errand");
+            var idle = b.Probe("Idle");
+            var job = b.SubBrain("Job");
+            var look = job.Probe("Look");
+            var found = job.Exit("Found");
+            var lost = job.ExitFailure("Lost");
+            look.OnSuccess(found);
+            look.OnFailure(lost);
+            job.Start(look);
+            job.OnExit("Found", idle);
+            job.OnFailure(idle);
+            idle.OnSuccess(job);
+            b.Start(idle);
+            var npc = Watched(b);
+
+            CollectionAssert.AreEqual(new[] { "—", "Ends Job, then", "→ Idle · after exit Found" }, InOut(npc, "Job/Found").Out);
+            CollectionAssert.AreEqual(new[] { "← Look · after success" }, InOut(npc, "Job/Found").In);
+            CollectionAssert.AreEqual(new[] { "—", "Ends Job, then", "→ Idle · after failure" }, InOut(npc, "Job/Lost").Out);
+            CollectionAssert.AreEqual(new[] { "← Job · after exit Found", "← Job · after failure", "Start of the brain" }, InOut(npc, "Idle").In);
+
+            var inside = InOut(npc, "Job/Look");
+            CollectionAssert.AreEqual(new[] { "—", "Start of Job", "Inherited: into Job (starts here)", "← Idle · after success [Waiting]" }, inside.In);
+            CollectionAssert.AreEqual(new[] { "→ exit Found · after success", "→ exit Lost · after failure", "Inherited from Job", "→ Idle · after exit Found", "→ Idle · after failure" }, inside.Out);
+        }
+
+        [Test]
+        public void An_exit_further_out_ends_the_level_it_was_entered_from_and_a_side_branch_only_stops()
+        {
+            var b = new BrainBuilder("nested");
+            var given = b.ExitFailure("Given up");
+            var job = b.Composite("Job");
+            var fetch = job.Composite("Fetch");
+            var walk = fetch.Probe("Walk");
+            walk.OnFailure(given);
+            fetch.Start(walk);
+            job.Start(fetch);
+            var both = b.Parallel("Both");
+            var main = both.Branch("Main");
+            main.Start(main.Probe("Work"));
+            var side = both.Branch("Side");
+            var hum = side.Probe("Hum");
+            var done = side.ExitSuccess("Done");
+            hum.OnSuccess(done);
+            side.Start(hum);
+            b.Start(job);
+            var npc = Watched(b);
+
+            CollectionAssert.AreEqual(new[] { "← Job › Fetch › Walk · after failure [Waiting]" }, InOut(npc, "Given up").In);
+            CollectionAssert.AreEqual(new[] { "—", "Then the brain starts again" }, InOut(npc, "Given up").Out);
+            CollectionAssert.AreEqual(new[] { "—", "Ends the side branch Both › Side: it only stops" }, InOut(npc, "Both/Side/Done").Out);
+        }
+
+        [Test]
+        public void The_arrows_into_and_out_of_a_picked_state_have_colours_of_their_own()
+        {
+            var npc = Watched(Beat());
+            var graph = BrainGraphModel.Build(npc.Program);
+            var walk = npc.Program.FindState("Patrol/Walk");
+            Apply(graph, npc, 0, walk);
+            var theme = BrainGraphTheme.Dark;
+
+            Assert.IsTrue(graph.ShowsRoles);
+            Assert.AreEqual(BrainGraphRole.In, Edge(graph, "Rest", "Walk").Role);
+            foreach (var edge in graph.Edges.Where(e => e.From.Title == "Walk")) Assert.AreEqual(BrainGraphRole.Out, edge.Role);
+            Assert.AreEqual(BrainGraphRole.AroundOut, Edge(graph, "Patrol", "Home").Role);
+            Assert.AreEqual(BrainGraphRole.AroundIn, Edge(graph, "Home", "Patrol").Role);
+            Assert.AreEqual(BrainGraphRole.None, Edge(graph, "Fight", "Back").Role);
+            Assert.AreEqual(theme.In, BrainGraphView.ColourOf(Edge(graph, "Rest", "Walk"), theme));
+            Assert.AreEqual(theme.Out, BrainGraphView.ColourOf(Edge(graph, "Patrol", "Home"), theme));
+
+            Apply(graph, npc);
+            Assert.IsFalse(graph.ShowsRoles);
+            Assert.IsTrue(graph.Edges.All(e => e.Role == BrainGraphRole.None));
+        }
+
+        [Test]
+        public void The_panel_shows_in_and_out_of_the_picked_state_and_walks_to_the_other_end()
         {
             var rig = new NpcRig();
             var npc = rig.Spawn(Guard());
@@ -1280,16 +1433,39 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             window.Model.Poll();
             window.Refresh();
-            window.Model.SelectState(npc.Program.FindState("Patrol/Rest"));
+            var rest = npc.Program.FindState("Patrol/Rest");
+            var walk = npc.Program.FindState("Patrol/Walk");
+            window.Model.SelectState(rest);
             window.Refresh();
-            var fold = window.rootVisualElement.Q<Foldout>("section-connections");
-            Assert.IsFalse(fold.value, "it says again what the rows above say: closed until asked for");
-            fold.value = true;
+            var root = window.rootVisualElement;
+            List<BrainLinkRow> Rows(string name) => root.Q(name).Children().Select(r => (BrainLinkRow)r.userData).ToList();
+
+            Assert.AreEqual(DisplayStyle.Flex, root.Q("state-links").style.display.value);
+            Assert.AreEqual("state-links", root.Q("state-panel")[0].name, "at the top");
+            Assert.AreEqual("In (1)", root.Q<Label>("links-in-title").text);
+            Assert.AreEqual("Out (1)", root.Q<Label>("links-out-title").text);
+            Assert.AreEqual("← Walk", root.Q("links-in-rows").Q<Label>("target").text);
+            Assert.AreEqual("if go == true", root.Q("links-in-rows").Q<Label>("trigger").text);
+            Assert.AreEqual(DisplayStyle.None, root.Q<Foldout>("section-connections").style.display.value, "not said twice");
+
+            var into = Rows("links-in-rows")[0];
+            window.PressLink(into, 1);
+            Assert.AreEqual(rest, window.Model.SelectedState, "the state stays");
+            var edge = window.GraphElement.Model.EdgeOf(into.Transition);
+            Assert.IsTrue(edge.Selected);
+            Assert.IsTrue(window.GraphElement.Lit(edge));
+            Assert.IsTrue(root.Q("links-in-rows").Q("line").ClassListContains("bm-picked"));
+            window.PressLink(into, 1);
+            Assert.IsFalse(edge.Selected, "again: not");
+
+            window.PressLink(into, 2);
+            Assert.AreEqual(walk, window.Model.SelectedState);
+            Assert.AreEqual("← Rest", root.Q("links-in-rows").Q<Label>("target").text);
+
+            window.Model.SelectTransition(into.Transition);
             window.Refresh();
-            var rows = window.rootVisualElement.Q("connection-rows");
-            var words = rows.Children().Where(r => r.style.display != DisplayStyle.None).Select(r => r.Q<Label>("words").text).ToList();
-            CollectionAssert.AreEqual(new[] { "Rest → Walk · if go == true", "Walk → Rest · if go == true" }, words);
-            Assert.AreEqual("Connections (2)", window.rootVisualElement.Q<Foldout>("section-connections").text);
+            Assert.AreEqual(DisplayStyle.None, root.Q("state-links").style.display.value, "an arrow, not a state");
+            Assert.AreEqual("Drawn as this line (1)", root.Q<Foldout>("section-connections").text);
         }
 
         [Test]

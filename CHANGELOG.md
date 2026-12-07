@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0
+
+- **Pick a state to see what leads into it and out of it.** At the top of the *Why* panel of the NPC Monitor, always open: **In (N)** and **Out (M)**, one row per transition (*← Walk · after success*, *← At any time · on Alarm*, *→ Back · when done*, *→ exit Found*), with a badge only when the arrow is looked at now and the whole sentence in the tooltip.
+  - **Click** a row to light its arrow and bring it into view; **›** (or a double click) picks the state at the other end, so the graph can be walked. The NPC is not moved.
+  - What is **inherited** from around the state stands apart, under a line of its own and not in the counts: arrows into an enclosing state that begins (or resumes) here, arrows of enclosing states and their *At any time* arrows, and for an exit what goes on once it has ended its level.
+  - In the graph the arrows **into** the picked state are teal and those **out** of it violet (inherited ones fainter); the others are dimmed. The answers keep their colours on the badges.
+  - The folded **Connections** of a picked state is gone. *All connections* and *Drawn as this line* are as before.
+- Not tested here: clicks, double clicks and tooltips by hand in a real editor, Play Mode with a real scene, the light skin. The pictures that were looked at were drawn offscreen by an editor panel in the dark skin.
+
 ## 0.23.0
 
 - **The *Brain Monitor* is now the *NPC Monitor*** (*Tools → Loreman → NPC Monitor*, **Open in NPC Monitor** in the inspector of `NPC Brain`).

@@ -181,6 +181,11 @@ namespace Loreman.Dialogues.Editor
         private Button _graphBreakpoint;
         private Button _graphEnter;
         private VisualElement _stateRows;
+        private VisualElement _stateLinks;
+        private Label _inTitle;
+        private Label _outTitle;
+        private VisualElement _inRows;
+        private VisualElement _outRows;
         private VisualElement _memoryRows;
         private Label _memoryNote;
         private Label _eventTitle;
@@ -892,8 +897,11 @@ namespace Loreman.Dialogues.Editor
             Key(Of(BrainMonitorLook.Blocked), "blocked: cooldown, used up, protected");
             Key(Of(BrainMonitorLook.Ready), "ready, or holding the state");
             Key(theme.Unjudged, "not checked; faint: its state is not active");
+            Head("A picked state");
+            Key(theme.In, "arrows into it");
+            Key(theme.Out, "arrows out of it; fainter: inherited from the states around it");
             Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
-            Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under Connections.");
+            Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under In / Out of its state, or All connections.");
             Line("A small hop is where one line goes over another: they are not joined.");
             Head("Why");
             Line("Arrows are listed in the order they are checked: the first ready one wins (one that waits for a state to finish: when it does). Point at a row for the whole reason.");
@@ -1090,6 +1098,16 @@ namespace Loreman.Dialogues.Editor
             page.Add(_whyNext);
 
             _statePanel = Box("state-panel");
+            // what leads in and out comes first, and is never folded away
+            _stateLinks = Box("state-links", "bm-state-links");
+            var theme = BrainGraphTheme.Current;
+            _inTitle = LinkHead("links-in", theme.In, "Arrows that lead into the state. The same colour in the graph.");
+            _inRows = Box("links-in-rows");
+            _stateLinks.Add(_inRows);
+            _outTitle = LinkHead("links-out", theme.Out, "Arrows that leave the state. The same colour in the graph.");
+            _outRows = Box("links-out-rows");
+            _stateLinks.Add(_outRows);
+            _statePanel.Add(_stateLinks);
             _stateTitle = Text("state-title", "bm-why-title");
             _statePanel.Add(_stateTitle);
             _stateSummary = Text("state-summary", "bm-summary");
@@ -1111,7 +1129,7 @@ namespace Loreman.Dialogues.Editor
             _statePanel.Add(_stateRows);
             _linkRows = Box("connection-rows");
             _linksFold = Section("connections", _linkRows);
-            _linksFold.tooltip = "The arrows into and out of the state, or all that are drawn as the picked line. Click one to light it up in the graph.";
+            _linksFold.tooltip = "All the arrows that are drawn as the picked line. Click one to ask about it.";
             _linksFold.RegisterValueChangedCallback(e =>
             {
                 if (e.target == _linksFold) Refresh();
@@ -1119,6 +1137,21 @@ namespace Loreman.Dialogues.Editor
             _statePanel.Add(_linksFold);
             page.Add(_statePanel);
             return page;
+        }
+
+        private Label LinkHead(string key, Color colour, string tooltip)
+        {
+            var head = Row("bm-links-head");
+            head.tooltip = tooltip;
+            var swatch = new VisualElement { name = key + "-swatch" };
+            swatch.AddToClassList("bm-swatch");
+            swatch.style.backgroundColor = colour;
+            head.Add(swatch);
+            var title = Text(key + "-title", "bm-bold");
+            head.Add(title);
+            // the rows follow their head
+            _stateLinks.Add(head);
+            return title;
         }
 
         private Foldout Section(string key, VisualElement body)
@@ -1508,8 +1541,11 @@ namespace Loreman.Dialogues.Editor
                 _graphBreakpoint.EnableInClassList("bm-on", stops);
                 Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
                 var graph = _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph : null;
-                var arrows = graph == null ? null : _model.SelectedTransition >= 0 ? graph.EdgeOf(_model.SelectedTransition)?.Link.Edges : graph.Connections(state);
-                ShowConnections(_linksFold, _linkRows, _model.SelectedTransition >= 0 ? "Drawn as this line" : "Connections", arrows);
+                var arrows = _model.SelectedTransition >= 0 ? graph?.EdgeOf(_model.SelectedTransition)?.Link.Edges : null;
+                ShowConnections(_linksFold, _linkRows, "Drawn as this line", arrows);
+                var own = _model.SelectedTransition < 0 && state > 0 && state < snap.Program.StateCount;
+                Display(_stateLinks, own);
+                if (own) ShowStateLinks(snap, state);
                 return;
             }
 
@@ -1533,6 +1569,113 @@ namespace Loreman.Dialogues.Editor
             line.text = report.Summary;
             line.tooltip = report.Detail;
             Display(line, report.Summary.Length > 0);
+        }
+
+        // ── in and out of the picked state ──
+
+        private void ShowStateLinks(NpcSnapshot snap, int state)
+        {
+            var instance = _model.Selected;
+            var sections = BrainWhy.Sections(snap, state, i => NpcInspector.Transition(instance, i, _model.Names));
+            _inTitle.text = "In (" + sections.InCount + ")";
+            _outTitle.text = "Out (" + sections.OutCount + ")";
+            Fill(_inRows, Listed(sections.In), MakeLinkRow, BindLinkRow);
+            Fill(_outRows, Listed(sections.Out), MakeLinkRow, BindLinkRow);
+        }
+
+        private static IReadOnlyList<BrainLinkRow> Listed(List<BrainLinkRow> rows)
+        {
+            if (rows.Count <= ConnectionsListed) return rows;
+            var listed = rows.GetRange(0, ConnectionsListed);
+            listed.Add(new BrainLinkRow { Heading = "… " + (rows.Count - ConnectionsListed) + " more" });
+            return listed;
+        }
+
+        private VisualElement MakeLinkRow()
+        {
+            var row = new VisualElement();
+            row.Add(Text("heading", "bm-link-heading"));
+            var line = Row("bm-link", "bm-connection", "bm-link-line");
+            line.name = "line";
+            line.Add(Text("letter", "bm-chip"));
+            var words = Box("link-words", "bm-arrow-words");
+            words.Add(Text("target", "bm-wrap"));
+            words.Add(Text("trigger", "bm-wrap", "bm-fact"));
+            line.Add(words);
+            line.Add(Text("verdict", "bm-badge"));
+            var jump = new Button(() =>
+            {
+                if (row.userData is BrainLinkRow item) Walk(item.Jump);
+            }) { name = "jump", text = "›" };
+            jump.AddToClassList("bm-jump");
+            line.Add(jump);
+            line.RegisterCallback<ClickEvent>(e =>
+            {
+                if (e.target != jump && row.userData is BrainLinkRow item) PressLink(item, e.clickCount);
+            });
+            line.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                if (row.userData is BrainLinkRow item && item.Transition >= 0) _graphElement.Hover(_graph?.EdgeOf(item.Transition));
+            });
+            line.RegisterCallback<PointerLeaveEvent>(_ => _graphElement.Hover(null));
+            row.Add(line);
+            return row;
+        }
+
+        private void BindLinkRow(VisualElement row, BrainLinkRow item)
+        {
+            row.userData = item;
+            var arrow = item.Heading.Length == 0;
+            var heading = row.Q<Label>("heading");
+            heading.text = item.Heading;
+            Display(heading, !arrow);
+            var line = row.Q("line");
+            Display(line, arrow);
+            row.EnableInClassList("bm-inherited", item.Inherited);
+            line.EnableInClassList("bm-picked", arrow && item.Transition == _marked);
+            if (!arrow)
+            {
+                row.tooltip = item.Detail;
+                return;
+            }
+            var link = _graph?.EdgeOf(item.Transition)?.Link;
+            var letter = row.Q<Label>("letter");
+            letter.text = link != null && link.Badge ? link.Letter : string.Empty;
+            Display(letter, letter.text.Length > 0);
+            row.Q<Label>("target").text = item.Title;
+            row.Q<Label>("trigger").text = item.Trigger;
+            var badge = row.Q<Label>("verdict");
+            badge.text = item.Word;
+            SetTone(badge, item.Tone);
+            Display(badge, item.Word.Length > 0);
+            var jump = row.Q<Button>("jump");
+            jump.tooltip = item.Jump > 0 ? "Go to " + item.JumpName + " (look at it; the NPC is not moved)." : string.Empty;
+            // kept in its place when there is nowhere to go, so the badges stay in a column
+            jump.style.visibility = item.Jump > 0 ? Visibility.Visible : Visibility.Hidden;
+            row.tooltip = item.Detail + "\nClick: light it up in the graph." + (item.Jump > 0 ? " Double click: look at " + item.JumpName + "." : string.Empty);
+        }
+
+        /// <summary>A click on a row of “In” or “Out” lights its arrow (again: not); a double click walks to the state at its other end.</summary>
+        internal void PressLink(BrainLinkRow item, int clicks)
+        {
+            if (item.Transition < 0) return;
+            if (clicks > 1 && item.Jump > 0)
+            {
+                Walk(item.Jump);
+                return;
+            }
+            _marked = clicks == 1 && _marked == item.Transition ? -1 : item.Transition;
+            Refresh();
+        }
+
+        private void Walk(int state)
+        {
+            if (state <= 0) return;
+            _detailsScroll.scrollOffset = Vector2.zero;
+            _graphElement.Hover(null);
+            PickState(state);
+            Refresh();
+            _graphElement.RevealState(_graph?.Node(state));
         }
 
         // ── the connections ──

@@ -81,6 +81,47 @@ namespace Loreman.Dialogues.Editor
         public override string ToString() => (Badge.Length > 0 ? "[" + Badge + "] " : string.Empty) + Text;
     }
 
+    /// <summary>A line of “In” or “Out” of the picked state: one arrow, the line over a group of inherited ones, or “—” for none.</summary>
+    internal sealed class BrainLinkRow
+    {
+        /// <summary>The words of a line that is no arrow; empty for an arrow.</summary>
+        public string Heading = string.Empty;
+
+        public bool Inherited;
+        public int Transition = -1;
+
+        /// <summary>“← Walk”, “→ Back”.</summary>
+        public string Title = string.Empty;
+
+        /// <summary>“after success”, “on Alarm”.</summary>
+        public string Trigger = string.Empty;
+
+        /// <summary>The word of the badge; empty when the arrow is not looked at now, which needs none.</summary>
+        public string Word = string.Empty;
+
+        public BrainTone Tone = BrainTone.Idle;
+
+        /// <summary>The tooltip.</summary>
+        public string Detail = string.Empty;
+
+        /// <summary>The state at the other end, to walk to; -1 for none.</summary>
+        public int Jump = -1;
+
+        public string JumpName = string.Empty;
+
+        public override string ToString() => Heading.Length > 0 ? Heading : Title + " · " + Trigger + (Word.Length > 0 ? " [" + Word + "]" : string.Empty);
+    }
+
+    internal sealed class BrainLinkSections
+    {
+        /// <summary>The state's own arrows: the inherited ones are not counted.</summary>
+        public int InCount;
+
+        public int OutCount;
+        public readonly List<BrainLinkRow> In = new List<BrainLinkRow>();
+        public readonly List<BrainLinkRow> Out = new List<BrainLinkRow>();
+    }
+
     /// <summary>
     /// “Why does it not go there?” in few words, from what the NPC recorded (<see cref="NpcInspector"/>): nothing is worked out again. For the states the NPC is in: what can happen next, in the
     /// order it is checked. For any other state: the arrows that lead to it and what each of them waits for. What is shown is facts; the rules of the engine behind them are in the tooltips.
@@ -376,6 +417,61 @@ namespace Loreman.Dialogues.Editor
             if (equals > 0 && values.IndexOf(", ", StringComparison.Ordinal) < 0 && c.Leaf.Text.StartsWith(values.Substring(0, equals) + " ", StringComparison.Ordinal))
                 values = "now " + values.Substring(equals + 3);
             return c.Text + " (" + BrainWords.Compact(values) + ")";
+        }
+
+        // ── in and out of a state ──
+
+        private const string Nothing = "—";
+
+        /// <summary>The arrows into and out of a state, each with what it waits for and, when it is looked at now, what it answered.</summary>
+        public static BrainLinkSections Sections(NpcSnapshot snap, int state, Func<int, NpcTransitionInfo> infoOf)
+        {
+            var links = BrainStateLinks.Of(snap.Program, state);
+            var sections = new BrainLinkSections { InCount = links.In.Count, OutCount = links.Out.Count };
+            Side(sections.In, snap, links.In, links.InAround, true, infoOf);
+            Side(sections.Out, snap, links.Out, links.OutAround, false, infoOf);
+            return sections;
+        }
+
+        private static void Side(List<BrainLinkRow> into, NpcSnapshot snap, List<BrainStateArrow> own, List<BrainStateGroup> around, bool incoming, Func<int, NpcTransitionInfo> infoOf)
+        {
+            if (own.Count == 0) into.Add(new BrainLinkRow { Heading = Nothing });
+            foreach (var arrow in own) into.Add(LinkRow(snap, arrow, incoming, infoOf));
+            foreach (var group in around)
+            {
+                into.Add(new BrainLinkRow { Heading = group.Label, Detail = group.Detail, Inherited = true });
+                foreach (var arrow in group.Arrows)
+                {
+                    var row = LinkRow(snap, arrow, incoming, infoOf);
+                    row.Inherited = true;
+                    into.Add(row);
+                }
+            }
+        }
+
+        private static BrainLinkRow LinkRow(NpcSnapshot snap, BrainStateArrow arrow, bool incoming, Func<int, NpcTransitionInfo> infoOf)
+        {
+            var program = snap.Program;
+            var info = infoOf(arrow.Transition);
+            var t = program.Transition(arrow.Transition);
+            var why = Arrow(snap, info);
+            string end;
+            if (incoming && t.Kind == NpcTransitionKind.Global)
+                end = "At any time" + (t.Level == 0 || t.Level == program.State(arrow.Anchor).Parent ? string.Empty : " in " + Name(program, t.Level));
+            else if (arrow.Other < 0) end = "Back";
+            else
+            {
+                var beside = program.State(arrow.Other).Parent == program.State(arrow.Anchor).Parent;
+                end = beside ? program.State(arrow.Other).Name : Name(program, arrow.Other);
+                if (!incoming && program.State(arrow.Other).Kind == NpcStateKind.Exit) end = "exit " + end;
+            }
+            return new BrainLinkRow
+            {
+                Transition = arrow.Transition, Title = (incoming ? "← " : "→ ") + end, Trigger = When(info),
+                Tone = why.Tone, Word = why.Tone == BrainTone.Idle ? string.Empty : why.Word,
+                Detail = why.Title + "\n" + why.Detail,
+                Jump = arrow.Other > 0 ? arrow.Other : -1, JumpName = arrow.Other > 0 ? Name(program, arrow.Other) : string.Empty,
+            };
         }
 
         // ── what can happen next ──

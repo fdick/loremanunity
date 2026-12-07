@@ -217,6 +217,20 @@ namespace Loreman.Dialogues.Editor
         public override string ToString() => From?.Title + " → " + To?.Title + " (" + Words + ")";
     }
 
+    /// <summary>What an arrow is to the state the person picked.</summary>
+    internal enum BrainGraphRole : byte
+    {
+        None,
+        In,
+        Out,
+
+        /// <summary>Inherited: it leads into a state around the picked one.</summary>
+        AroundIn,
+
+        /// <summary>Inherited: it leaves from around the picked one.</summary>
+        AroundOut,
+    }
+
     /// <summary>A transition. Where it is drawn is the line (<see cref="Link"/>) it shares with the others between the same blocks.</summary>
     internal sealed class BrainGraphEdge
     {
@@ -257,6 +271,8 @@ namespace Loreman.Dialogues.Editor
 
         /// <summary>The person picked this arrow.</summary>
         public bool Selected;
+
+        public BrainGraphRole Role;
 
         /// <summary>1 right after the NPC took it, going down to 0.</summary>
         public float Flash;
@@ -357,8 +373,13 @@ namespace Loreman.Dialogues.Editor
         private BrainGraphEdge[] _edges;
         private double[] _flashUntil;
         private long _seen = -1;
+        private BrainGraphRole[] _roles;
+        private int _rolesOf = -1;
 
         public BrainProgram Program { get; private set; }
+
+        /// <summary>A state is picked: the arrows say whether they lead into it or out of it.</summary>
+        public bool ShowsRoles => _rolesOf > 0;
 
         /// <summary>The places the graph was made with (null: none).</summary>
         public IReadOnlyDictionary<long, Vector2> Places { get; private set; }
@@ -397,19 +418,6 @@ namespace Loreman.Dialogues.Editor
             if (link.Selected) return zoom >= 0.24f;
             if (!focus || !HasActive) return zoom >= 0.5f;
             return zoom >= 0.4f && (link.Current || link.Flash > 0);
-        }
-
-        /// <summary>The transitions that lead into a state or out of it: those out of it first.</summary>
-        public List<BrainGraphEdge> Connections(int state)
-        {
-            var list = new List<BrainGraphEdge>();
-            var node = Node(state);
-            if (node == null) return list;
-            foreach (var edge in _edges)
-                if (edge.From == node) list.Add(edge);
-            foreach (var edge in _edges)
-                if (edge.To == node && edge.From != node) list.Add(edge);
-            return list;
         }
 
         /// <summary>The block or marker at a point of the canvas, or the frame whose header is there; null for none.</summary>
@@ -492,9 +500,29 @@ namespace Loreman.Dialogues.Editor
                 edge.Current = false;
                 edge.Flash = 0;
                 edge.Selected = false;
+                edge.Role = BrainGraphRole.None;
                 edge.Version++;
             }
+            _roles = null;
+            _rolesOf = -1;
             ActiveSignature = string.Empty;
+        }
+
+        private void PickRoles(int state)
+        {
+            if (state <= 0 || state >= Program.StateCount) state = -1;
+            if (_roles != null && state == _rolesOf) return;
+            _rolesOf = state;
+            _roles = new BrainGraphRole[Program.TransitionCount];
+            if (state < 0) return;
+            var links = BrainStateLinks.Of(Program, state);
+            foreach (var group in links.InAround)
+                foreach (var arrow in group.Arrows) _roles[arrow.Transition] = BrainGraphRole.AroundIn;
+            foreach (var group in links.OutAround)
+                foreach (var arrow in group.Arrows) _roles[arrow.Transition] = BrainGraphRole.AroundOut;
+            // its own say last: an arrow from the state to itself is drawn as a way out
+            foreach (var arrow in links.In) _roles[arrow.Transition] = BrainGraphRole.In;
+            foreach (var arrow in links.Out) _roles[arrow.Transition] = BrainGraphRole.Out;
         }
 
         private static void Clear(BrainGraphNode node)
@@ -541,6 +569,7 @@ namespace Loreman.Dialogues.Editor
             foreach (var node in Blocks) Update(node, states, breakpoint, selected);
             foreach (var node in Frames) Update(node, states, breakpoint, selected);
             Flash(snap, now);
+            PickRoles(selected);
 
             foreach (var edge in _edges)
             {
@@ -550,7 +579,9 @@ namespace Loreman.Dialogues.Editor
                 var left = _flashUntil[edge.Transition] - now;
                 var flash = left <= 0 ? 0f : (float)Math.Min(1, left / FlashSeconds);
                 var picked = edge.Transition == selectedTransition;
-                if (verdict == edge.Verdict && current == edge.Current && picked == edge.Selected && Mathf.Approximately(flash, edge.Flash)) continue;
+                var role = _roles[edge.Transition];
+                if (verdict == edge.Verdict && current == edge.Current && picked == edge.Selected && role == edge.Role && Mathf.Approximately(flash, edge.Flash)) continue;
+                edge.Role = role;
                 edge.Verdict = verdict;
                 edge.Current = current;
                 edge.Selected = picked;

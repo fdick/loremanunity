@@ -12,6 +12,9 @@ namespace Loreman.Dialogues.Editor
     {
         public Color Paper, Block, Line, Ink, Dim, Unjudged, ActiveLine, ActiveFill, LeafLine, LeafFill, LeafInk, AsideLine, AsideFill, AsideInk, ExitGood, ExitBad, LabelBack, FrameFill;
 
+        /// <summary>The arrows into and out of the picked state: unlike any answer of an arrow.</summary>
+        public Color In, Out;
+
         /// <summary>The colours of the answers are made for dark paper: on light paper they are darkened by this.</summary>
         public float VerdictShade = 1;
 
@@ -24,6 +27,7 @@ namespace Loreman.Dialogues.Editor
             AsideLine = new Color32(0xe0, 0xa8, 0x3c, 0xff), AsideFill = new Color32(0x4a, 0x3d, 0x24, 0xff), AsideInk = new Color32(0xf3, 0xc7, 0x6c, 0xff),
             ExitGood = new Color32(0x5f, 0xb8, 0x6a, 0xff), ExitBad = new Color32(0xd9, 0x60, 0x60, 0xff),
             LabelBack = new Color32(0x1c, 0x1e, 0x22, 0xf2), FrameFill = new Color(1, 1, 1, 0.035f),
+            In = new Color32(0x2f, 0xd9, 0xc5, 0xff), Out = new Color32(0xd1, 0x8c, 0xff, 0xff),
         };
 
         public static readonly BrainGraphTheme Light = new BrainGraphTheme
@@ -35,6 +39,7 @@ namespace Loreman.Dialogues.Editor
             AsideLine = new Color32(0xa8, 0x70, 0x08, 0xff), AsideFill = new Color32(0xf7, 0xe5, 0xbb, 0xff), AsideInk = new Color32(0x6e, 0x48, 0x02, 0xff),
             ExitGood = new Color32(0x2c, 0x80, 0x38, 0xff), ExitBad = new Color32(0xb0, 0x2e, 0x2e, 0xff),
             LabelBack = new Color32(0xf8, 0xf8, 0xfa, 0xf2), FrameFill = new Color(0, 0, 0, 0.04f), VerdictShade = 0.55f,
+            In = new Color32(0x00, 0x75, 0x69, 0xff), Out = new Color32(0x7b, 0x2c, 0xc4, 0xff),
         };
 
         public static BrainGraphTheme Current => EditorGUIUtility.isProSkin ? Dark : Light;
@@ -93,6 +98,7 @@ namespace Loreman.Dialogues.Editor
         private readonly HashSet<BrainGraphNode> _litNodes = new HashSet<BrainGraphNode>();
         private string _followed = string.Empty;
         private bool _follow;
+        private Rect? _pending;
 
         /// <summary>A state was clicked: its index in the program.</summary>
         public event Action<int> Picked;
@@ -330,6 +336,7 @@ namespace Loreman.Dialogues.Editor
             _hoverNode = null;
             _lit.Clear();
             _litNodes.Clear();
+            _pending = null;
             if (model == null) return;
             Builds++;
 
@@ -471,6 +478,8 @@ namespace Loreman.Dialogues.Editor
         internal static Color ColourOf(BrainGraphEdge edge, BrainGraphTheme theme = null)
         {
             theme = theme ?? BrainGraphTheme.Dark;
+            // beside a picked state the direction is what is asked; the answers are on the rows of the panel
+            if (edge.Role != BrainGraphRole.None) return edge.Role == BrainGraphRole.In || edge.Role == BrainGraphRole.AroundIn ? theme.In : theme.Out;
             var colour = edge.Verdict == NpcTransitionVerdict.NotJudged ? theme.Unjudged : BrainMonitorLook.Colour(edge.Verdict) * theme.VerdictShade;
             colour.a = edge.Flash > 0 || edge.Current || edge.Selected ? 1f : 0.55f;
             return colour;
@@ -536,6 +545,10 @@ namespace Loreman.Dialogues.Editor
                 ShowLabels();
                 ShowTags();
             }
+            if (!_pending.HasValue || ViewSize.x <= 0) return;
+            var area = _pending.Value;
+            _pending = null;
+            RevealArea(area);
         }
 
         public void SetView(Vector2 pan, float zoom)
@@ -629,17 +642,22 @@ namespace Loreman.Dialogues.Editor
         /// <summary>Brings a state into view, unless it is seen already.</summary>
         public void RevealState(BrainGraphNode node)
         {
-            if (node == null || ViewSize.x <= 0) return;
-            var area = node.Kind == BrainGraphNodeKind.Frame ? new Rect(node.Rect.position, new Vector2(node.Rect.width, BrainGraphModel.FrameHeader)) : node.Rect;
-            if (!Sees(area)) Centre(area, Mathf.Max(_zoom, 0.8f));
+            if (node == null) return;
+            RevealArea(node.Kind == BrainGraphNodeKind.Frame ? new Rect(node.Rect.position, new Vector2(node.Rect.width, BrainGraphModel.FrameHeader)) : node.Rect);
         }
 
         /// <summary>Brings an arrow into view, unless both of its ends are seen already.</summary>
         public void Reveal(BrainGraphEdge edge)
         {
-            if (Model == null || edge == null || ViewSize.x <= 0) return;
-            var area = Model.AreaOf(edge);
-            if (!Sees(area)) Centre(area, Mathf.Max(_zoom, 0.8f));
+            if (Model == null || edge == null) return;
+            RevealArea(Model.AreaOf(edge));
+        }
+
+        // a graph that is not on screen (a tab of a small window) goes there when it is
+        private void RevealArea(Rect area)
+        {
+            if (ViewSize.x <= 0) _pending = area;
+            else if (!Sees(area)) Centre(area, Mathf.Max(_zoom, 0.8f));
         }
 
         /// <summary>Brings what the NPC does into view, unless it is seen already.</summary>
@@ -1085,7 +1103,12 @@ namespace Loreman.Dialogues.Editor
                     var unfolded = _owner.Unfolded(link);
                     var relevant = link.Current || link.Flash > 0 || link.Selected || unfolded;
                     var colour = ColourOf(edge, theme);
-                    if (_owner._lit.Count > 0) colour.a = _owner._lit.Contains(link) || unfolded ? 1f : Faintest;
+                    // the arrows of the picked state stay seen beside the one looked at, inherited ones fainter than its own
+                    var pointed = _owner._hover != null || (_owner._hoverNode != null && !_owner._hoverNode.Selected);
+                    if (_owner._lit.Count > 0 || model.ShowsRoles)
+                        colour.a = _owner._lit.Contains(link) || unfolded ? 1f
+                            : pointed || edge.Role == BrainGraphRole.None ? Faintest
+                            : edge.Role == BrainGraphRole.In || edge.Role == BrainGraphRole.Out ? 0.55f : 0.45f;
                     else colour.a = relevant ? 1f : _owner._dimming ? Unfocused : 0.72f;
                     var thick = Front ? width * 1.3f : width;
                     var head = Mathf.Clamp(width * 3, 10, 14);
