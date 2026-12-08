@@ -18,6 +18,8 @@ namespace Loreman.Dialogues.Samples.NpcCrowdExample
         [SerializeField] private Transform player, floor;
         [SerializeField] private Camera view;
         [SerializeField] private int count = 1000;
+        [Tooltip("One for each tick class (Active, Near, Far, Asleep); GPU instancing must be on.")]
+        [SerializeField] private Material[] classMaterials;
 
         private static readonly int[] Counts = { 100, 500, 1000, 2000 };
         private static readonly string[] CountNames = { "100", "500", "1000", "2000" };
@@ -59,27 +61,15 @@ namespace Loreman.Dialogues.Samples.NpcCrowdExample
 
         private void Start()
         {
-            // a cube to draw and a material to draw it with: the one the pipeline in use gives primitives (magenta otherwise in URP/HDRP), one copy for each colour
-            var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _mesh = probe.GetComponent<MeshFilter>().sharedMesh;
-            var pipeline = GraphicsSettings.currentRenderPipeline;
-            var source = pipeline != null && pipeline.defaultMaterial != null ? pipeline.defaultMaterial : probe.GetComponent<Renderer>().sharedMaterial;
-            for (var i = 0; i < _materials.Length; i++) _materials[i] = new Material(source) { color = ClassColors[i], enableInstancing = true };
-            Destroy(probe);
-            Paint(floor, new Color(0.25f, 0.25f, 0.25f));
-            Paint(player, Color.white);
+            // the crowd is drawn with the player's mesh (a cube) and the sample's URP materials; with another pipeline they are replaced by ones of these colours
+            _mesh = player.GetComponent<MeshFilter>().sharedMesh;
+            for (var i = 0; i < _materials.Length; i++) _materials[i] = SampleMaterials.Fit(classMaterials[i], ClassColors[i]);
+            SampleMaterials.Fit(floor, new Color(0.25f, 0.25f, 0.25f));
+            SampleMaterials.Fit(player, Color.white);
             view.orthographic = true;
             view.orthographicSize = 55f;
 
             Spawn(count);
-        }
-
-        private static void Paint(Transform t, Color color)
-        {
-            var r = t.GetComponent<Renderer>();
-            var pipeline = GraphicsSettings.currentRenderPipeline;
-            var source = pipeline != null && pipeline.defaultMaterial != null ? pipeline.defaultMaterial : r.sharedMaterial;
-            r.sharedMaterial = new Material(source) { color = color };
         }
 
         private NpcPosition Viewer => new NpcPosition(player.position.x, 0f, player.position.z);

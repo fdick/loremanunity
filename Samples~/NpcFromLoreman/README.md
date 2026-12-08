@@ -5,7 +5,7 @@ NPCs made in Loreman, in a scene: three objects, each with a brain that Loreman 
 1. *Package Manager → Loreman → Samples → NPC From Loreman → Import.* The demo build is synced by itself (see the Console): the NPCs are imported into the project.
 2. Open the scene **NpcFromLoreman** and press **Play**.
    - The **white cube** is the *Guard*. His brain patrols between the *Gate* (green) and the *Forge* (cyan) and rests at each. **Talk to the guard** interrupts the patrol (the state `Chat`, two seconds) and goes back to it. **Alarm!** sends the event `Alarm`: the brain interrupts what the NPC does for a moment, raises the NPC's `alert` memory and goes back to where it was.
-   - The **orange cube** is the *Gate Guard*: the same brain with another value for the parameter `gate`, so it walks between the *Bed* (magenta) and the Forge.
+   - The **orange cube** is the *Gate Guard*: the same brain with another value for the parameter `gate`, so it walks between the *Bed* (blue) and the Forge.
    - The **brown capsule** is the *Beggar*: he says one line now and then, from the string table of the NPCs (switch the language of Localization to see the Russian one).
    - Tick **Night**: the guards go to sleep (the state `Sleep`, which waits as long as the brain says: here an "hour" is a second).
    - The top left shows where each NPC is in its brain (`Patrol/Rest`, `Chat`, `Sleep`, ...).
@@ -17,7 +17,7 @@ NPCs made in Loreman, in a scene: three objects, each with a brain that Loreman 
 |---|---|
 | Guard, Gate Guard, Beggar | `NPC Brain` (which NPC of Loreman; an *instance id* that stays in the scene; the markers it needs, with what stands for each), and for the two guards a `Transform Movement` (the body: it slides the object to where the brain says) |
 | Gate, Forge, Bed | `NPC Marker`: the object is the place of that marker of Loreman for **every** NPC (the brain says “go to the Forge”; the nearest *Forge* of the scene is where the NPC goes) |
-| NPC From Loreman | `NpcFromLoremanDemo`: tells the world of NPCs where the classes of the game are, paints the objects, draws the buttons |
+| NPC From Loreman | `NpcFromLoremanDemo`: tells the world of NPCs where the classes of the game are, fits the materials to the render pipeline, draws the buttons |
 
 Select the **Guard**: the inspector of the `NPC Brain` lists the markers its brain needs and what stands for each (*an NPC Marker of the scene*), the parameters of the brain (tick the box to give this NPC another value), and the classes of the game for its actions. *Tools → Loreman → NPC → Check Scene* lists what is wrong in the open scenes.
 
@@ -39,3 +39,5 @@ The importer also **generates code for the demo build** into `Assets/Loreman/Npc
 - Add a `NpcQuestAdapter` to the scene (*Add Component → Loreman → NPC → Quest Adapter*): the NPCs whose brains have the built-in event `QuestChanged` hear every quest that changes (`NpcDialogueAdapter` does the same for a dialogue that ends).
 
 The sample needs nothing but the package. It works with either input system.
+
+**Render pipeline.** The sample is made for **URP**: its materials are in `Materials/` (*Universal Render Pipeline/Lit*). In a Built-in or HDRP project the scene is magenta until you press **Play**, when `SampleMaterials` replaces them with materials of your pipeline in the same colours. URP is not required by the package.

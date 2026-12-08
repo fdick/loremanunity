@@ -152,6 +152,11 @@ MonoBehaviour:
   floor: {fileID: 1278271169}
   view: {fileID: 1631740222}
   count: 1000
+  classMaterials:
+  - {fileID: 2100000, guid: b9fdef08e9436c242b58be06f8a0e8fc, type: 2}
+  - {fileID: 2100000, guid: 069a2e94f7b702445868595542fa4af3, type: 2}
+  - {fileID: 2100000, guid: f62911257672eef46a8140d1aebdc2e8, type: 2}
+  - {fileID: 2100000, guid: a75f749e7d164174eb8cb97700e2ecf2, type: 2}
 --- !u!4 &122652330
 Transform:
   m_ObjectHideFlags: 0
@@ -322,7 +327,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: 2ceebbab85213604ab8bc4c80c5b0b5e, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -412,7 +417,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: 05958f0a20fb2234d911f2c27d2bab76, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

@@ -23,8 +23,10 @@ How it is built (look at the objects of the scene):
 | Walker | `QuestWalker`: a kinematic Rigidbody that goes round |
 | Quest Log | `QuestLogPanel`: draws the log with `OnGUI` and calls the interactions, save, load and restart |
 
-Only `QuestWalker`, `QuestLogPanel` and `QuestScenePainter` (colours) are the sample's own code; everything the quests do is set up in the inspector.
+Only `QuestWalker`, `QuestLogPanel` and `QuestScenePainter` (colours without URP) are the sample's own code; everything the quests do is set up in the inspector.
 
 To use your own quests, put your `.lorebuild` (with the quests included in the build) into `Assets`, pick your chains and quests in the fields of the triggers (a list with a search box), and set the chains of **Quest Log**.
 
 The sample needs the built-in 3D physics module (on in a new project).
+
+**Render pipeline.** The sample is made for **URP**: its materials are in `Materials/` (*Universal Render Pipeline/Lit*). In a Built-in or HDRP project the scene is magenta until you press **Play**, when `SampleMaterials` replaces them with materials of your pipeline in the same colours. URP is not required by the package.

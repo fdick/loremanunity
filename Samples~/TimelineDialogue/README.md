@@ -13,3 +13,5 @@ Open *Window → Sequencing → Timeline* with the object **Timeline Director** 
 - the **Hero** and **Gate** tracks are ordinary animation tracks (they move the child objects *Body* and *Door*).
 
 `TimelineDialogueScreen` only listens to the player's events and draws them with `OnGUI` (so the sample needs no UI package). It does not know about the timeline: the clip talks to the player by itself, exactly as `player.Play()` from your own code would. To use your own dialogue, put your `.lorebuild` into `Assets` and pick the dialogue in the clip.
+
+**Render pipeline.** The sample is made for **URP**: its materials are in `Materials/` (*Universal Render Pipeline/Lit*). In a Built-in or HDRP project the scene is magenta until you press **Play**, when `SampleMaterials` replaces them with materials of your pipeline in the same colours. URP is not required by the package.

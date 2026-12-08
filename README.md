@@ -588,6 +588,8 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 
 The two UI samples show the usual way to make a screen: a `DialoguePlayer` on a GameObject plays the dialogue, and the screen only listens to its events.
 
+**Render pipeline:** the samples are made for **URP**. The ones with 3D objects (Quests, Timeline Dialogue and the four NPC samples) bring URP *Lit* materials in their `Materials` folder. In a Built-in or HDRP project their scenes are magenta until you press Play: then each sample's `SampleMaterials` puts materials of your pipeline in their place, in the same colours. The package itself does not depend on URP.
+
 Each has a README next to its script. The first two, the Quests and the Timeline sample draw with `OnGUI` so that they need no UI package. The scenes are tested by playing them in Play Mode in a project that has nothing but the package.
 
 ## How it is built

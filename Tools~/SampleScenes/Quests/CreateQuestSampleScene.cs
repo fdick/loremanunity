@@ -165,9 +165,23 @@ public static class CreateQuestSampleScene
         if (parent != null) shape.transform.SetParent(parent.transform);
         shape.transform.localPosition = position;
         shape.transform.localScale = scale;
-        Painted.Add(shape.GetComponent<Renderer>());
-        Colors.Add(color);
+        var renderer = shape.GetComponent<Renderer>();
+        renderer.sharedMaterial = MaterialOf(name, parent);
+        Painted.Add(renderer);
+        Colors.Add(color); // the same colour as the material, for a project without URP (QuestScenePainter)
         return shape;
+    }
+
+    // the URP materials that ship with the sample (copied with it, so the scene refers to them by the ids in their .meta; no URP is needed to make the scene)
+    private static Material MaterialOf(string shape, GameObject parent)
+    {
+        var name = shape == "Pad" ? parent.name + " Pad"
+            : shape == "Body" ? "Guard"
+            : shape == "Cat Body" || shape == "Cat Head" ? "Cat"
+            : shape == "Left Post" || shape == "Right Post" ? "Gate Post"
+            : shape;
+        var material = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/Materials/" + name + ".mat");
+        return material != null ? material : throw new Exception("no material " + name);
     }
 
     private static GameObject Place(string name, Vector3 position, float size, Color color)

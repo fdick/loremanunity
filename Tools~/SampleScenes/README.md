@@ -39,6 +39,12 @@ Copy `Samples~/NpcTalk` (scripts, asmdef, `NpcTalk.lorebuild`, `Tests/`, **with 
 The same with `Samples~/NpcCrowd` and `NpcCrowd/CreateNpcCrowdScene.cs` (`-executeMethod CreateNpcCrowdScene.Create`); it has no build to sync. Its tests (`Tests/`, EditMode) also print the cost of an update and the size of a save: run them
 (`-runTests -testPlatform EditMode -assemblyNames Loreman.Dialogues.Samples.NpcCrowd.Tests`) and read the lines `Loreman NPC Crowd:` in the log.
 
+## Materials
+
+The 3D samples have URP *Lit* materials in `Samples~/<Sample>/Materials`. The generators assign them by name, so copy `Materials` (and `Materials.meta`) with the rest of a sample; the scratch project needs no URP. A new material is best made in a URP project and copied back with its `.meta`. The colour is repeated in the sample's script (for projects without URP): change both.
+
+`PlayMode/SamplePictureTests.cs` plays every sample that is in `Assets/SamplesSrc`, checks the materials and saves `<scratch>/sample-pictures/<Sample>.png`. Run it in a scratch project with `com.unity.render-pipelines.universal` and a URP asset set in *Graphics*, and in one without. **Look at the pictures**: a wrong colour passes the checks.
+
 ## Playing the samples
 
 Copy `PlayMode/` into `Assets/SamplesVerify` and the folders `Samples~/Quests`, `Samples~/Inventory`, `Samples~/NpcFromLoreman`, `Samples~/NpcTalk` and `Samples~/NpcCrowd` into `Assets/SamplesSrc`, sync the builds (step 3), then run

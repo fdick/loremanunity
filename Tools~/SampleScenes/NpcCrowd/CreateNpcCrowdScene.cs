@@ -8,10 +8,16 @@ public static class CreateNpcCrowdScene
 {
     private const string Path = "Assets/SamplesSrc/NpcCrowd/NpcCrowd.unity";
 
+    // the URP materials that ship with the sample (copied with it, so the scene refers to them by the ids in their .meta; no URP is needed to make the scene)
+    private static Material Mat(string name) =>
+        AssetDatabase.LoadAssetAtPath<Material>("Assets/SamplesSrc/NpcCrowd/Materials/" + name + ".mat") is Material material && material != null
+            ? material : throw new System.IO.FileNotFoundException("no material " + name);
+
     private static Transform Primitive(PrimitiveType type, string name, Vector3 position, Vector3 scale)
     {
         var made = GameObject.CreatePrimitive(type);
         made.name = name;
+        made.GetComponent<Renderer>().sharedMaterial = Mat(name);
         made.transform.position = position;
         made.transform.localScale = scale;
         Object.DestroyImmediate(made.GetComponent<Collider>());
@@ -36,6 +42,10 @@ public static class CreateNpcCrowdScene
         fields.FindProperty("player").objectReferenceValue = player;
         fields.FindProperty("floor").objectReferenceValue = floor;
         fields.FindProperty("view").objectReferenceValue = camera;
+        var classes = fields.FindProperty("classMaterials");
+        var tickClasses = new[] { "Crowd Active", "Crowd Near", "Crowd Far", "Crowd Asleep" };
+        classes.arraySize = tickClasses.Length;
+        for (var i = 0; i < tickClasses.Length; i++) classes.GetArrayElementAtIndex(i).objectReferenceValue = Mat(tickClasses[i]);
         fields.ApplyModifiedProperties();
         EditorSceneManager.SaveScene(scene, Path);
     }

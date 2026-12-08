@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Loreman.Npc;
 using Loreman.Quests;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Loreman.Dialogues.Samples.NpcTalkExample
 {
@@ -46,7 +45,8 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
 
         private void Start()
         {
-            Paint(floor, Color.gray); Paint(villager, new Color(1f, 0.8f, 0.4f)); Paint(player, Color.white); Paint(pointA, Color.green); Paint(pointB, Color.cyan);
+            // only the looks: the URP materials of the scene are kept; with another pipeline they are replaced by ones of these colours
+            SampleMaterials.Fit(floor, Color.gray); SampleMaterials.Fit(villager, new Color(1f, 0.8f, 0.4f)); SampleMaterials.Fit(player, Color.white); SampleMaterials.Fit(pointA, Color.green); SampleMaterials.Fit(pointB, Color.cyan);
 
             // The world, the brain and the villager. TransformMovement is the package's simplest body (it slides the transform to where the brain says).
             _world = new NpcWorld(new NpcRegistry(), new UnityLog());
@@ -189,15 +189,6 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
             if (GUILayout.Button("Walk away")) _dialogues.Stop(); // a dialogue that is cut short ends with completed = false: no quest
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
-        }
-
-        // Only colours. Primitives come with the Built-in pipeline's material, magenta in URP/HDRP: take the one of the pipeline in use.
-        private static void Paint(Transform t, Color color)
-        {
-            var r = t.GetComponent<Renderer>();
-            var pipeline = GraphicsSettings.currentRenderPipeline;
-            var source = pipeline != null && pipeline.defaultMaterial != null ? pipeline.defaultMaterial : r.sharedMaterial;
-            r.sharedMaterial = new Material(source) { color = color };
         }
 
         private sealed class UnityLog : INpcLog

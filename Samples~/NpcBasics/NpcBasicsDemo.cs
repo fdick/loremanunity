@@ -1,7 +1,6 @@
 using System;
 using Loreman.Npc;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Loreman.Dialogues.Samples.NpcBasicsExample
 {
@@ -20,7 +19,8 @@ namespace Loreman.Dialogues.Samples.NpcBasicsExample
 
         private void Start()
         {
-            Paint(floor, Color.gray); Paint(npcBody, Color.white); Paint(pointA, Color.green); Paint(pointB, Color.cyan); Paint(alarmSpot, Color.red);
+            // only the looks: the URP materials of the scene are kept; with another pipeline they are replaced by ones of these colours
+            SampleMaterials.Fit(floor, Color.gray); SampleMaterials.Fit(npcBody, Color.white); SampleMaterials.Fit(pointA, Color.green); SampleMaterials.Fit(pointB, Color.cyan); SampleMaterials.Fit(alarmSpot, Color.red);
 
             // STEP 1: the brain (one for all NPCs that behave this way).
             var brain = NpcBasicsBrain.Build(At(pointA), At(pointB), At(alarmSpot));
@@ -42,15 +42,6 @@ namespace Loreman.Dialogues.Samples.NpcBasicsExample
         private void OnGUI()
         {
             if (GUI.Button(new Rect(10, 10, 160, 40), "Alarm!")) _world.Send(_npc, NpcBasicsBrain.Alarm);
-        }
-
-        // Only colours. Primitives come with the Built-in pipeline's material, magenta in URP/HDRP: take the one of the pipeline in use.
-        private static void Paint(Transform t, Color color)
-        {
-            var r = t.GetComponent<Renderer>();
-            var pipeline = GraphicsSettings.currentRenderPipeline;
-            var source = pipeline != null && pipeline.defaultMaterial != null ? pipeline.defaultMaterial : r.sharedMaterial;
-            r.sharedMaterial = new Material(source) { color = color };
         }
 
         private sealed class UnityLog : INpcLog

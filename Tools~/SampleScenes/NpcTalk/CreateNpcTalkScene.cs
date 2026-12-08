@@ -8,10 +8,16 @@ public static class CreateNpcTalkScene
 {
     private const string Path = "Assets/SamplesSrc/NpcTalk/NpcTalk.unity";
 
+    // the URP materials that ship with the sample (copied with it, so the scene refers to them by the ids in their .meta; no URP is needed to make the scene)
+    private static Material Mat(string name) =>
+        AssetDatabase.LoadAssetAtPath<Material>("Assets/SamplesSrc/NpcTalk/Materials/" + name + ".mat") is Material material && material != null
+            ? material : throw new System.IO.FileNotFoundException("no material " + name);
+
     private static Transform Primitive(PrimitiveType type, string name, Vector3 position, Vector3 scale)
     {
         var made = GameObject.CreatePrimitive(type);
         made.name = name;
+        made.GetComponent<Renderer>().sharedMaterial = Mat(name);
         made.transform.position = position;
         made.transform.localScale = scale;
         Object.DestroyImmediate(made.GetComponent<Collider>());

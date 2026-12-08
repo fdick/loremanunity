@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.2
+
+- **The samples with 3D objects are made for URP:** NPC Basics, NPC From Loreman, NPC Talk, NPC Crowd, Quests and Timeline Dialogue bring *Universal Render Pipeline/Lit* materials, so nothing is magenta when a scene is opened or in a URP build (before, the objects had the Built-in material until Play; and URP gives no default material outside the editor, so a player build would have kept it).
+- In a Built-in or HDRP project the materials are replaced when you press Play (`SampleMaterials` in each sample). Before Play such a scene is magenta. The package does not depend on URP.
+- NPC From Loreman: the *Bed* is blue, not magenta, which looked like a broken material.
+- If you imported a sample before, import it again.
+- Not tested here: an HDRP project, a player build.
+
 ## 0.24.1
 
 - **The *Why* tab of the NPC Monitor is now called *Info*.** Only the name changed.

@@ -17,3 +17,5 @@ The scene is a plane, three flat cylinders and cubes, and one object, **NPC Talk
 
 To watch the brain run, open *Tools → Loreman → NPC Monitor* in Play Mode (the sample lists its world with `NpcWorlds.Watch`).
 The dialogue and the quest texts come from Unity Localization tables made on import: if the Console says the build is not synced, use *Tools → Loreman → Settings → Sync*.
+
+**Render pipeline.** The sample is made for **URP**: its materials are in `Materials/` (*Universal Render Pipeline/Lit*). In a Built-in or HDRP project the scene is magenta until you press **Play**, when `SampleMaterials` replaces them with materials of your pipeline in the same colours. URP is not required by the package.
