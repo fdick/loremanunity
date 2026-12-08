@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+
+- **The *Why* tab of the NPC Monitor is now called *Info*.** Only the name changed.
+
 ## 0.24.0
 
 - **Pick a state to see what leads into it and out of it.** At the top of the *Why* panel of the NPC Monitor, always open: **In (N)** and **Out (M)**, one row per transition (*← Walk · after success*, *← At any time · on Alarm*, *→ Back · when done*, *→ exit Found*), with a badge only when the arrow is looked at now and the whole sentence in the tooltip.

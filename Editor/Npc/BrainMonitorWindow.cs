@@ -15,7 +15,7 @@ namespace Loreman.Dialogues.Editor
     /// <summary>The pages of the panel beside the graph.</summary>
     internal enum BrainMonitorTab
     {
-        Why,
+        Info,
         Memory,
         Events,
         History,
@@ -57,7 +57,7 @@ namespace Loreman.Dialogues.Editor
         [SerializeField] private bool graphView = true;
         [SerializeField] private bool followNow = true;
         [SerializeField] private bool focusView = true;
-        [SerializeField] private BrainMonitorTab tab = BrainMonitorTab.Why;
+        [SerializeField] private BrainMonitorTab tab = BrainMonitorTab.Info;
         [SerializeField] private string tray = string.Empty;
 
         internal Func<bool> Playing = () => EditorApplication.isPlaying;
@@ -835,7 +835,7 @@ namespace Loreman.Dialogues.Editor
             _peekText.style.flexGrow = 1;
             _peekText.style.flexShrink = 1;
             _peek.Add(_peekText);
-            _peek.Add(new Button(() => Tab = BrainMonitorTab.Why) { text = "Why ›" });
+            _peek.Add(new Button(() => Tab = BrainMonitorTab.Info) { text = "Info ›" });
             wrap.Add(_peek);
             _graphArea.Add(wrap);
 
@@ -903,7 +903,7 @@ namespace Loreman.Dialogues.Editor
             Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
             Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under In / Out of its state, or All connections.");
             Line("A small hop is where one line goes over another: they are not joined.");
-            Head("Why");
+            Head("Info");
             Line("Arrows are listed in the order they are checked: the first ready one wins (one that waits for a state to finish: when it does). Point at a row for the whole reason.");
             Head("Mouse");
             Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Point at a state or an arrow to light up its arrows and dim the rest.");
@@ -915,14 +915,14 @@ namespace Loreman.Dialogues.Editor
         private void PickState(int state)
         {
             _marked = -1;
-            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Why;
+            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Info;
             _model.SelectState(state);
         }
 
         private void PickArrow(int transition)
         {
             _marked = -1;
-            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Why;
+            if (_layout != BrainMonitorLayout.Tabs) tab = BrainMonitorTab.Info;
             _model.SelectTransition(transition);
         }
 
@@ -932,7 +932,7 @@ namespace Loreman.Dialogues.Editor
             if (_model.Selected == null) return;
             PickState(state);
             var has = _model.HasBreakpoint(state);
-            menu.AppendAction("Why is it (not) there?", _ => Tab = BrainMonitorTab.Why);
+            menu.AppendAction("Why is it (not) there?", _ => Tab = BrainMonitorTab.Info);
             menu.AppendSeparator();
             menu.AppendAction("Go to state now", _ => _model.EnterState(state));
             menu.AppendAction(has ? "Remove breakpoint" : "Set breakpoint", _ => _model.ToggleBreakpoint(false));
@@ -1384,7 +1384,7 @@ namespace Loreman.Dialogues.Editor
             if (_layout == BrainMonitorLayout.Tabs && graphView) return;
             switch (tab)
             {
-                case BrainMonitorTab.Why: ShowWhy(snap); break;
+                case BrainMonitorTab.Info: ShowWhy(snap); break;
                 case BrainMonitorTab.Memory: ShowMemory(snap); break;
                 case BrainMonitorTab.Events: ShowEvents(snap); break;
                 case BrainMonitorTab.History: ShowHistory(snap); break;

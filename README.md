@@ -488,7 +488,7 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 
 **1. What is it doing right now?** The banner at the top, two lines: the state (*Patrol › Rest*), what runs in it and for how long; below, what an interrupt put aside, what led there and anything that stops it (paused, held by a tool, asleep, reasons not recorded yet). Point at the second line for the sentences.
 
-**2. Why does it not go where I expect?** The **Why** panel.
+**2. Why does it not go where I expect?** The **Info** panel.
 
 - Facts only; **point at a row or a heading** for the whole sentence, the parts of the condition and the flags of the arrow.
 - With nothing picked (*Next*) it lists the arrows of the active states in the order the engine checks them, one row each: a badge, the target and what the badge does not say: *waits Alarm*, *hour >= 22 (now 14)* (of a longer condition only the parts that say no), *3.0 s left*, *Rest can't be interrupted*, *after success*.
@@ -500,7 +500,7 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 
 **4. How do I poke it?** Under the banner, for this NPC: **Send event** (a box for each field; an empty one takes the default), **Go to state** (what it was doing is left, the states around the target are entered on the way, the interrupts of that level are given up), **Set a value** (the **Memory** tab, grouped by whose it is; type and press Enter; parameters and objects of the game are read only; bold means not the default) and **Breakpoint** (on a state, for any NPC or *only this NPC*: the world pauses where it is entered, the window comes to the front, selects that NPC and pings its object). In the toolbar, for the whole world: **Pause** / **Resume**, **Step** and **Record all**.
 
-**Names, not ids.** Quests, quest chains, items, dialogues, speakers, markers, NPCs and lines are shown by their names (in the language of the project, from the catalogs the importer made) in the conditions of the *Why* panel and of the arrows, on the actions of the states (*StartChain “The lost ring”*), in the payload of waiting events and in the memory. Where no catalog has the id, or two catalogs name it differently, you see the first characters of the id; the tooltip of a memory row, an event or a state has the whole one. To change a value in the memory, click its box: it shows the id, which is what you type.
+**Names, not ids.** Quests, quest chains, items, dialogues, speakers, markers, NPCs and lines are shown by their names (in the language of the project, from the catalogs the importer made) in the conditions of the *Info* panel and of the arrows, on the actions of the states (*StartChain “The lost ring”*), in the payload of waiting events and in the memory. Where no catalog has the id, or two catalogs name it differently, you see the first characters of the id; the tooltip of a memory row, an event or a state has the whole one. To change a value in the memory, click its box: it shows the id, which is what you type.
 
 **The graph** is the brain **laid out as you drew it in Loreman**.
 

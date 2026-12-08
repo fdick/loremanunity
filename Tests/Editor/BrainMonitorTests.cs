@@ -766,7 +766,8 @@ namespace Loreman.Dialogues.Tests
             window.Refresh();
             StringAssert.Contains("Sent Shout", root.Q<Label>("report").text);
 
-            window.Tab = BrainMonitorTab.Why;
+            window.Tab = BrainMonitorTab.Info;
+            Assert.AreEqual("Info", root.Q<ToolbarToggle>("tab-why").text);
             window.Model.SelectState(boris.Program.FindState("Patrol/Walk"));
             window.Refresh();
             Assert.AreEqual("Set breakpoint", root.Q<Button>("breakpoint-toggle").text);
