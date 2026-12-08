@@ -81,7 +81,7 @@ namespace Loreman.Dialogues
 
             var addresses = await _loader.FindAddressesAsync(LoremanNames.CatalogLabel, cancellationToken);
             if (addresses.Count == 0)
-                throw new InvalidOperationException("Loreman: no catalog found. Is a .lorebuild file imported and synced (Tools → Loreman → Window), and Addressables built?");
+                throw new InvalidOperationException("Loreman: no catalog found. Is a .lorebuild file imported and synced (Tools → Loreman → Settings), and Addressables built?");
 
             foreach (var address in addresses)
             {

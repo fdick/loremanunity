@@ -19,7 +19,7 @@ namespace Loreman.Dialogues.Editor
         /// <summary>The state the arrow is told from (the picked one, or one around it): what is beside it needs no path.</summary>
         public int Anchor { get; }
 
-        /// <summary>The state at the other end; -1 for “At any time” and “Back”.</summary>
+        /// <summary>The state at the other end; -1 for “Any time” and “Resume”.</summary>
         public int Other { get; }
     }
 
@@ -77,7 +77,7 @@ namespace Loreman.Dialogues.Editor
                 string how;
                 if (around.Kind == NpcStateKind.Parallel) how = "runs this branch";
                 else if (around.StartChild == child) how = "starts here";
-                else if ((around.Flags & NpcStateFlags.Resume) != 0) how = "resumes where left";
+                else if ((around.Flags & NpcStateFlags.Resume) != 0) how = "remembers its step";
                 else break;
                 var group = new BrainStateGroup
                 {
@@ -104,8 +104,8 @@ namespace Loreman.Dialogues.Editor
             {
                 var any = new BrainStateGroup
                 {
-                    Label = "Inherited: at any time" + (level == 0 ? string.Empty : " in " + Name(program, level)),
-                    Detail = "“At any time” arrows of " + (level == 0 ? "the brain" : Name(program, level)) + ": checked while the NPC is in this state too.",
+                    Label = "Inherited: Any time" + (level == 0 ? string.Empty : " in " + Name(program, level)),
+                    Detail = "“Any time” arrows of " + (level == 0 ? "the brain" : Name(program, level)) + ": checked while the NPC is in this state too.",
                 };
                 for (var i = 0; i < program.TransitionCount; i++)
                 {

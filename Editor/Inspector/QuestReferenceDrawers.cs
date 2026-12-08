@@ -26,7 +26,7 @@ namespace Loreman.Dialogues.Editor
             var entries = Chains ? QuestLocator.FindChains() : QuestLocator.FindQuests();
             if (entries.Count == 0)
             {
-                EditorGUI.HelpBox(position, "No quests yet: add a .lorebuild file with quests (Tools → Loreman → Window).", MessageType.Info);
+                EditorGUI.HelpBox(position, "No quests yet: add a .lorebuild file with quests (Tools → Loreman → Settings).", MessageType.Info);
                 EditorGUI.EndProperty();
                 return;
             }

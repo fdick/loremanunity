@@ -48,7 +48,7 @@ namespace Loreman.Dialogues.Samples.TimelineExample
 
         private void OnFinished() => _view = null;
 
-        private void OnFailed(Exception e) => _error = e.Message + "\n\nIs the build synced? Tools → Loreman → Window.";
+        private void OnFailed(Exception e) => _error = e.Message + "\n\nIs the build synced? Tools → Loreman → Settings.";
 
         // the timeline holds its last frame (Wrap Mode: Hold), so it never stops: it is over when its time reached the end
         private bool TimelineEnded => director.duration > 0d && director.time >= director.duration - 0.001d;

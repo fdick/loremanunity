@@ -140,7 +140,7 @@ namespace Loreman.Dialogues.Tests
             Assert.AreEqual(snap.Program.State(snap.Program.FindState("C")).Key, entry.ToKey);
             Assert.AreEqual("event Hit", entry.Trigger);
             CollectionAssert.AreEqual(new[] { NpcEventFate.Received, NpcEventFate.Taken }, snap.EventLog.Select(e => e.Fate));
-            StringAssert.Contains("any state", snap.EventLog[1].TakenBy);
+            StringAssert.Contains("Any time", snap.EventLog[1].TakenBy);
             Assert.IsEmpty(snap.Events, "it was taken");
         }
 

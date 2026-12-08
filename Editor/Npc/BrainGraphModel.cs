@@ -472,7 +472,7 @@ namespace Loreman.Dialogues.Editor
             };
             switch (state.Kind)
             {
-                case NpcStateKind.Composite: node.Subtitle = "composite"; break;
+                case NpcStateKind.Composite: node.Subtitle = "group"; break;
                 case NpcStateKind.Parallel: node.Subtitle = "parallel"; break;
                 case NpcStateKind.SubBrain: node.Subtitle = "sub-brain"; break;
                 case NpcStateKind.Exit: node.Subtitle = state.ExitIndex >= 0 ? "named exit" : node.ExitFails ? "exit: failure" : "exit: success"; break;
@@ -818,8 +818,8 @@ namespace Loreman.Dialogues.Editor
         /// <summary>What hovering an arrow says: where it leads, what it answered last and why, and its condition with what each part was.</summary>
         public static string Describe(BrainProgram program, BrainGraphEdge edge, NpcTransitionInfo info)
         {
-            var from = edge.From.Kind == BrainGraphNodeKind.AnyState ? "At any time" + (edge.From.State == 0 ? string.Empty : " in " + program.State(edge.From.State).Path) : program.State(edge.From.State).Path;
-            var to = edge.To.Kind == BrainGraphNodeKind.Back ? "Back" : program.State(edge.To.State).Path;
+            var from = edge.From.Kind == BrainGraphNodeKind.AnyState ? "Any time" + (edge.From.State == 0 ? string.Empty : " in " + program.State(edge.From.State).Path) : program.State(edge.From.State).Path;
+            var to = edge.To.Kind == BrainGraphNodeKind.Back ? "Resume" : program.State(edge.To.State).Path;
             var text = new System.Text.StringBuilder(from).Append(" → ").Append(to);
             if (info == null) return text.ToString();
 

@@ -30,7 +30,7 @@ namespace Loreman.Npc
         /// <summary>While the state is not finished, what would leave or suspend it waits, unless the transition is forced.</summary>
         Uninterruptible = 1,
 
-        /// <summary>A composite that was left before it finished goes on with its last state when entered again.</summary>
+        /// <summary>“Remember step” in Loreman: a composite (a Group) that was left before it finished goes on with its last state when entered again.</summary>
         Resume = 2,
     }
 
@@ -85,7 +85,7 @@ namespace Loreman.Npc
     {
         None = 0,
 
-        /// <summary>Global only: the path of the level is suspended, and a transition to “Back” restores it.</summary>
+        /// <summary>Global only: the path of the level is suspended, and a transition to “Resume” restores it.</summary>
         Interrupt = 1,
 
         /// <summary>Fires even through an uninterruptible state.</summary>
@@ -296,7 +296,7 @@ namespace Loreman.Npc
         /// <summary>The state it leaves; -1 for a global transition.</summary>
         public int From { get; internal set; } = -1;
 
-        /// <summary>The state it enters; -1 for “Back”.</summary>
+        /// <summary>The state it enters; -1 for “Resume”.</summary>
         public int To { get; internal set; } = -1;
 
         /// <summary>The event it waits for, or null.</summary>
@@ -332,7 +332,7 @@ namespace Loreman.Npc
 
         internal bool Has(NpcTransitionFlags flag) => (Flags & flag) != 0;
 
-        public override string ToString() => Kind + " " + From + " -> " + (To < 0 ? "Back" : To.ToString());
+        public override string ToString() => Kind + " " + From + " -> " + (To < 0 ? "Resume" : To.ToString());
     }
 
     internal enum NpcStorage : byte

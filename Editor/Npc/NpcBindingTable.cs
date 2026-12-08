@@ -60,7 +60,7 @@ namespace Loreman.Dialogues.Editor
                 case NpcBindStatus.Missing: return "no class";
                 case NpcBindStatus.SignatureChanged: return "out of date (generate again)";
                 case NpcBindStatus.Failed: return "class could not be made";
-                default: return "class without a declaration";
+                default: return "class not in Catalog";
             }
         }
     }

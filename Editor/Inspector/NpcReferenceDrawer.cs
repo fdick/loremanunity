@@ -24,7 +24,7 @@ namespace Loreman.Dialogues.Editor
             var entries = NpcLocator.FindAll();
             if (entries.Count == 0)
             {
-                EditorGUI.HelpBox(position, "No NPCs yet: add a .lorebuild file with NPCs (Tools → Loreman → Window).", MessageType.Info);
+                EditorGUI.HelpBox(position, "No NPCs yet: add a .lorebuild file with NPCs (Tools → Loreman → Settings).", MessageType.Info);
                 EditorGUI.EndProperty();
                 return;
             }

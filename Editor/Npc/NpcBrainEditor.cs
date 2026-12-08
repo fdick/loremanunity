@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Loreman.Dialogues.Editor
 {
     /// <summary>
-    /// The inspector of an <see cref="NpcBrain"/>: the NPC (a list with a search box), its parameters with a row to override each, the markers its brain needs with what stands for each in the scene,
+    /// The inspector of an <see cref="NpcBrain"/>: the NPC (a list with a search box), its parameters with a row to customize each, the markers its brain needs with what stands for each in the scene,
     /// the classes the game has for its actions, and in Play Mode where the NPC is. What is wrong is said at the top; <see cref="NpcBrainInspection"/> works it out, this class only draws.
     /// </summary>
     [CustomEditor(typeof(NpcBrain))]
@@ -124,7 +124,7 @@ namespace Loreman.Dialogues.Editor
 
         private void DrawTickClass(NpcBrain brain)
         {
-            EditorGUILayout.PropertyField(_tickClass);
+            EditorGUILayout.PropertyField(_tickClass, new GUIContent("Update Rate", _tickClass.tooltip));
             if (_tickClass.enumValueIndex == (int)NpcStartClass.FromNpc && _inspection.Found != null)
             {
                 var named = _inspection.Found.Npc.TickClass;
@@ -137,7 +137,7 @@ namespace Loreman.Dialogues.Editor
         private void DrawParameters(NpcBrain brain)
         {
             if (_inspection.Params.Count == 0) return;
-            _showParams = EditorGUILayout.BeginFoldoutHeaderGroup(_showParams, "Parameters (" + _inspection.Params.Count(r => r.Override != null) + " overridden)");
+            _showParams = EditorGUILayout.BeginFoldoutHeaderGroup(_showParams, "Parameters (" + _inspection.Params.Count(r => r.Override != null) + " customized)");
             if (_showParams)
             {
                 foreach (var row in _inspection.Params) DrawParameter(brain, row);
@@ -158,7 +158,7 @@ namespace Loreman.Dialogues.Editor
                     var now = EditorGUILayout.Toggle(overridden, GUILayout.Width(16));
                     if (now != overridden)
                     {
-                        Undo.RecordObject(brain, "Override " + row.Variable.Name);
+                        Undo.RecordObject(brain, (now ? "Customize " : "Revert ") + row.Variable.Name);
                         if (now) brain.Parameters.Add(NpcParamOverride.Of(row.Variable, row.Given));
                         else brain.Parameters.RemoveAt(row.OverrideIndex);
                         Touch(brain);
@@ -171,7 +171,7 @@ namespace Loreman.Dialogues.Editor
                 }
                 if (!overridden)
                 {
-                    EditorGUILayout.LabelField(label, new GUIContent(Describe(row.Given, type), "The value of Loreman. Tick the box to give this NPC another."));
+                    EditorGUILayout.LabelField(label, new GUIContent(Describe(row.Given, type), "From Loreman. Tick to customize, untick to revert."));
                     return;
                 }
                 using (new EditorGUI.DisabledScope(Application.isPlaying))
@@ -312,7 +312,7 @@ namespace Loreman.Dialogues.Editor
             var instance = brain.Instance;
             EditorGUILayout.LabelField("State", instance.DescribeActive());
             EditorGUI.BeginChangeCheck();
-            var tick = (NpcTickClass)EditorGUILayout.EnumPopup("Tick class", instance.TickClass);
+            var tick = (NpcTickClass)EditorGUILayout.EnumPopup("Update Rate", instance.TickClass);
             if (EditorGUI.EndChangeCheck()) instance.TickClass = tick;
             EditorGUILayout.LabelField("Events waiting", instance.PendingEvents.ToString());
         }

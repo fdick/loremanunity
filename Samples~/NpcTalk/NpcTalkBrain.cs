@@ -29,7 +29,7 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
             goToB.OnSuccess(waitB);
             waitB.OnSuccess(goToA);
 
-            // IDEA 1, interrupt and Back: from ANY state a talk takes over, and "Back" returns to exactly what it interrupted (the walk goes on to the same point).
+            // IDEA 1, interrupt and Resume (BrainBuilder.Back): from ANY state a talk takes over, and "Resume" returns to exactly what it interrupted (the walk goes on to the same point).
             // The state only waits: the game plays the dialogue when it is entered, and the dialogue says by an event when it is over.
             var talk = brain.State("Talk").Wait(TalkTimeout);
             brain.Any(talk).On(PlayerTalks).Interrupt();

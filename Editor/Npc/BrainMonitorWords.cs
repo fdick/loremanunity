@@ -101,8 +101,8 @@ namespace Loreman.Dialogues.Editor
                 Leaves(last.Suspended, aside);
                 var more = snap.Interrupts.Count - 1;
                 var waiting = more > 0 ? " (+" + more + " more)" : string.Empty;
-                now.Note("Put aside: " + string.Join(" + ", aside) + waiting + ", returns on Back",
-                    "Interrupted " + string.Join(" + ", aside) + ": it goes back there when an arrow to Back is taken (an “at any time” arrow that is no interrupt gives the return up).");
+                now.Note("Put aside: " + string.Join(" + ", aside) + waiting + ", returns on Resume",
+                    "Interrupted " + string.Join(" + ", aside) + ": it goes back there when an arrow to Resume is taken (an “Any time” arrow that is no interrupt gives the return up).");
             }
             var came = CameBy(snap);
             if (came.Length > 0) now.Note(came, came + ".");
@@ -146,7 +146,7 @@ namespace Loreman.Dialogues.Editor
                     case NpcHistoryKind.Restarted: return "Brain restarted " + ago;
                     case NpcHistoryKind.Forced: return "Put there by a tool " + ago;
                     case NpcHistoryKind.Restored: return "Loaded from a save " + ago;
-                    case NpcHistoryKind.Back: return "Went Back " + ago;
+                    case NpcHistoryKind.Back: return "Resumed " + ago;
                     default:
                         var from = h.FromName.Length > 0 ? "Left " + BrainWords.Path(h.FromName) : "Moved";
                         return from + " " + ago + BrainWords.Because(h);
@@ -235,7 +235,7 @@ namespace Loreman.Dialogues.Editor
                 case NpcHistoryKind.Forced: return "you put it in " + to;
                 case NpcHistoryKind.Restored: return "restored" + (to.Length > 0 ? " to " + to : string.Empty);
                 case NpcHistoryKind.Breakpoint: return "breakpoint at " + to;
-                case NpcHistoryKind.Back: return (from.Length > 0 ? from + " → " : string.Empty) + "back";
+                case NpcHistoryKind.Back: return (from.Length > 0 ? from + " → " : string.Empty) + "Resume";
                 default: return (from.Length > 0 ? from + " → " : "→ ") + to;
             }
         }
@@ -380,7 +380,7 @@ namespace Loreman.Dialogues.Editor
                 case BrainRowMarker.Failed: return "An action failed and no arrow has taken the NPC out of that state.";
                 case BrainRowMarker.Looping: return "Its last tick used all the transitions a tick may make.";
                 case BrainRowMarker.Held: return "A tool holds it: it does not tick.";
-                case BrainRowMarker.Interrupted: return "Something interrupted it: what it did before waits for “Back”.";
+                case BrainRowMarker.Interrupted: return "Something interrupted it: what it did before waits for Resume.";
                 default: return string.Empty;
             }
         }

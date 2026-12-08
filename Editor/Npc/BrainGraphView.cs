@@ -909,8 +909,8 @@ namespace Loreman.Dialogues.Editor
                     tooltip = owner.Model.Program.State(node.State).Path + "\n" + node.Subtitle + (node.Details.Length > 0 ? "\n" + node.Details : string.Empty) + "\nClick: why is it (not) there. Right click: breakpoint, go there.";
                 }
                 else tooltip = node.Kind == BrainGraphNodeKind.AnyState
-                    ? "Arrows checked as long as the level is active, whatever state of it is."
-                    : "“Back”: what an interrupt put aside goes on.";
+                    ? "Checked all the time, whatever state this level is in."
+                    : "Ends an interrupt: what was put aside goes on.";
                 Apply();
             }
 

@@ -319,7 +319,7 @@ namespace Loreman.Dialogues.Tests
                 window.CreateGUI();
                 var texts = window.rootVisualElement.Query<Label>().ToList().Select(l => l.text).ToList();
                 Assert.IsTrue(texts.Any(t => t.StartsWith("4 NPC(s) · 3 brain program(s) · 3 action(s), 2 query(ies), 2 event(s), 3 marker(s)")), string.Join(" | ", texts));
-                CollectionAssert.IsSubsetOf(new[] { "Declaration", "Class", "Status", "action Sleep", "query IsNight" }, texts);
+                CollectionAssert.IsSubsetOf(new[] { "Catalog", "Class", "Status", "action Sleep", "query IsNight" }, texts);
                 Assert.IsTrue(texts.Any(t => t == "4 NPC(s)"), "the list of the NPCs of the project");
             }
             finally

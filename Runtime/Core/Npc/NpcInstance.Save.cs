@@ -517,7 +517,7 @@ namespace Loreman.Npc
                 }
             }
             if (entries > kept)
-                Note(report, NpcRestoreReason.InterruptDropped, string.Empty, (entries - kept) + " interrupt(s) that waited for their “Back” were dropped, the first for this reason: " + (dropped ?? "the stack of the save is damaged") + ".");
+                Note(report, NpcRestoreReason.InterruptDropped, string.Empty, (entries - kept) + " interrupt(s) that waited for their “Resume” were dropped, the first for this reason: " + (dropped ?? "the stack of the save is damaged") + ".");
             plan.Kept = kept;
 
             // 3. the frames of everything that is claimed, parents first (a state comes after its parent in the program)

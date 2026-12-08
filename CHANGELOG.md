@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.0
+
+- **The NPC words are those of Loreman now**, in the NPC Monitor, the inspector, the scene check, the settings, the messages and the READMEs:
+  - *Back* (the end of an interrupt) is **Resume** (*done → Resume*, *returns on Resume*).
+  - *At any time* is **Any time**.
+  - *composite* is **group**; a group that *resumes* **remembers its step**.
+  - *Tick class* is **Update rate** (Active, Near, Far, Asleep as before).
+  - A parameter is **customized** (or reverted), not overridden; an *heir* is a **variant**; the declarations are the **Catalog**.
+- Code names and the public API did not change (`BrainBuilder.Back`, `Resume()`, `NpcTickClass`). Texts the API returns did: `ToName` of a transition or history entry that goes back is "Resume", and `TakenBy` says "Any time". Code that compared those texts must follow.
+- Messages that still pointed at *Tools → Loreman → Window* say *Tools → Loreman → Settings* (all of the package, also dialogues, items and quests, and the samples).
+- If you imported a sample before, import it again to get its new texts.
+
 ## 0.24.2
 
 - **The samples with 3D objects are made for URP:** NPC Basics, NPC From Loreman, NPC Talk, NPC Crowd, Quests and Timeline Dialogue bring *Universal Render Pipeline/Lit* materials, so nothing is magenta when a scene is opened or in a URP build (before, the objects had the Built-in material until Play; and URP gives no default material outside the editor, so a player build would have kept it).

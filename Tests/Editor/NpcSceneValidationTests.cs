@@ -158,7 +158,7 @@ namespace Loreman.Dialogues.Tests
             brain.Parameters.Add(JsonUtility.FromJson<NpcParamOverride>("{\"key\":" + guardVariable.Key + ",\"name\":\"gate\",\"type\":2,\"intValue\":1}"));
             var stale = NpcBrainInspection.Of(brain, _lookup, new HashSet<Guid> { Gate, Forge }).Problems.Select(p => p.Message).ToList();
             Assert.That(stale.Any(m => m.Contains("no such parameter now")), string.Join("\n", stale));
-            Assert.That(stale.Any(m => m.Contains("overridden as a Int and is a Marker now")), string.Join("\n", stale));
+            Assert.That(stale.Any(m => m.Contains("customized as a Int and is a Marker now")), string.Join("\n", stale));
         }
 
         [Test]
@@ -180,7 +180,7 @@ namespace Loreman.Dialogues.Tests
             Assert.That(Of(lost).Single(), Does.Contain("is not in the project"));
             Assert.That(Of(unnamed).Single(), Does.StartWith("Info").And.Contain("no instance id"));
             Assert.That(Of(markers[2]).Single(), Does.Contain("no marker is picked"));
-            Assert.That(Of(markers[3]).Single(), Does.Contain("not declared"));
+            Assert.That(Of(markers[3]).Single(), Does.Contain("not in the Catalog"));
             Assert.IsEmpty(Of(markers[0]));
         }
 

@@ -552,7 +552,7 @@ namespace Loreman.Npc
             var info = new NpcTransitionInfo
             {
                 Index = t.Index, Key = t.Key, Kind = t.Kind, From = t.From, To = t.To,
-                ToName = t.To < 0 ? "Back" : Program.States[t.To].Path,
+                ToName = t.To < 0 ? "Resume" : Program.States[t.To].Path,
                 EventName = t.Event == null ? string.Empty : t.Event.Name,
                 Priority = t.Priority, IsInterrupt = t.Has(NpcTransitionFlags.Interrupt), IsForced = t.Has(NpcTransitionFlags.Force), Reenters = t.Has(NpcTransitionFlags.Reenter),
                 FinishOn = t.Kind == NpcTransitionKind.Finish ? FinishText(t, owner.State) : string.Empty,
@@ -632,8 +632,8 @@ namespace Loreman.Npc
                 case NpcTransitionVerdict.OverBudget: return "would fire, but the " + NpcLimits.TransitionsPerTick + " transitions of the tick are spent: the walk goes on in the next tick";
                 case NpcTransitionVerdict.AlreadyThere: return "its target is the active state (the flag Reenter would enter it again)";
                 case NpcTransitionVerdict.InterruptBlocked:
-                    return r.Detail == 0 ? "interrupt: its target is the active state" : r.Detail == 1 ? "interrupt: its target is already put aside by an interrupt" : "interrupt: this transition has an interrupt that waits for its “Back”";
-                case NpcTransitionVerdict.StackFull: return "interrupt: " + NpcLimits.InterruptStack + " interrupts wait for their “Back”: no room for another";
+                    return r.Detail == 0 ? "interrupt: its target is the active state" : r.Detail == 1 ? "interrupt: its target is already put aside by an interrupt" : "interrupt: this transition has an interrupt that waits for its “Resume”";
+                case NpcTransitionVerdict.StackFull: return "interrupt: " + NpcLimits.InterruptStack + " interrupts wait for their “Resume”: no room for another";
                 case NpcTransitionVerdict.KeepsState: return "its condition holds in its target: it keeps the transitions below it from taking the NPC elsewhere";
                 case NpcTransitionVerdict.Outranked: return "not looked at: a transition above it keeps the active state";
                 case NpcTransitionVerdict.FinishNotMatched: return "waits for another result than the state ended with";
@@ -653,7 +653,7 @@ namespace Loreman.Npc
                 var entry = new NpcHistoryInfo { Sequence = rec.HistoryAdded - rec.HistoryCount + n + 1, At = h.At, Tick = h.Tick, Kind = h.Kind, From = h.From, To = h.To, Transition = h.Transition };
                 if (h.From >= 0) { entry.FromName = StateName(h.From); entry.FromKey = Program.States[h.From].Key; }
                 if (h.To >= 0) { entry.ToName = StateName(h.To); entry.ToKey = Program.States[h.To].Key; }
-                else if (h.Kind == NpcHistoryKind.Back) entry.ToName = "Back";
+                else if (h.Kind == NpcHistoryKind.Back) entry.ToName = "Resume";
                 if (h.Event >= 0 && h.Event < Program.Events.Length) entry.Event = Program.Events[h.Event].Name;
                 entry.Trigger = TriggerText(h);
                 history.Add(entry);
@@ -668,7 +668,7 @@ namespace Loreman.Npc
                 if (e.Transition >= 0 && e.Transition < Program.Transitions.Length)
                 {
                     var t = Program.Transitions[e.Transition];
-                    by = (t.From >= 0 ? StateName(t.From) : "any state") + " → " + (t.To < 0 ? "Back" : StateName(t.To));
+                    by = (t.From >= 0 ? StateName(t.From) : "Any time") + " → " + (t.To < 0 ? "Resume" : StateName(t.To));
                 }
                 log.Add(new NpcEventLogInfo { At = e.At, Name = e.Event >= 0 && e.Event < Program.Events.Length ? Program.Events[e.Event].Name : "?", Fate = e.Fate, TakenBy = by });
             }

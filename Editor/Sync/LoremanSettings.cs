@@ -16,7 +16,7 @@ namespace Loreman.Dialogues.Editor
     }
 
     /// <summary>
-    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; edit it in Tools → Loreman → Window, section Settings,
+    /// How the importer works. The asset is made the first time a build is imported, in Assets/Loreman; edit it in Tools → Loreman → Settings,
     /// or find it with Tools → Loreman → Select Settings Asset.
     /// </summary>
     public sealed class LoremanSettings : ScriptableObject
@@ -63,13 +63,13 @@ namespace Loreman.Dialogues.Editor
         [Tooltip("The Addressables group of the NPC catalogs.")]
         public string npcAddressablesGroup = "Loreman NPCs";
 
-        [Tooltip("The folder for the C# code Loreman makes from the NPC declarations. Generated/ is written again every time; Actions/ and Queries/ get a class for each declaration once and are never touched again: they are yours.")]
+        [Tooltip("The folder for the C# code Loreman makes from the NPC Catalog. Generated/ is written again every time; Actions/ and Queries/ get a class for each action and query once and are never touched again: they are yours.")]
         public string npcCodeFolder = "Assets/Loreman/Npc";
 
         [Tooltip("The namespace of the generated code and of the classes it starts. Empty: none.")]
         public string npcCodeNamespace = "Loreman.Npc.Game";
 
-        [Tooltip("Write the code again after a sync that brought other NPC declarations (it never touches your classes). Tools → Loreman → NPC → Generate code does it by hand.")]
+        [Tooltip("Write the code again after a sync that brought a changed NPC Catalog (it never touches your classes). Tools → Loreman → NPC → Generate code does it by hand.")]
         public bool generateNpcCode = true;
 
         [Header("Languages")]

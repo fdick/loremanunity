@@ -28,7 +28,7 @@ namespace Loreman.Dialogues.Samples.NpcBasicsExample
             waitB.OnSuccess(goToA);
 
             // The reaction to the event: from ANY state, run to the alarm spot and look around.
-            // Interrupt() puts the current state aside instead of dropping it, so "Back" returns to exactly where the NPC was.
+            // Interrupt() puts the current state aside instead of dropping it, so "Resume" (BrainBuilder.Back) returns to exactly where the NPC was.
             var run = brain.State("RunToAlarm").MoveTo(alarmSpot);
             var look = brain.State("LookAround").Wait(rest);
             brain.Any(run).On(Alarm).Interrupt();

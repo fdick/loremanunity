@@ -43,7 +43,7 @@ namespace Loreman.Npc
         private string Name(int state) => state == 0 ? "the root" : "state “" + (_d.States[state].Path ?? _d.States[state].Name) + "”";
 
         private string Name(BrainTransition t) => "the " + t.Kind.ToString().ToLowerInvariant() + " transition " + (t.From >= 0 ? "from " + Name(t.From) : "of " + Name(t.Level)) +
-                                                  (t.To >= 0 ? " to " + Name(t.To) : " to Back");
+                                                  (t.To >= 0 ? " to " + Name(t.To) : " to Resume");
 
         private static bool Inside(NpcRange r, int length) => r.Start >= 0 && r.Count >= 0 && r.Start <= length - r.Count;
 
@@ -167,8 +167,8 @@ namespace Loreman.Npc
                     if (s.ChildCount < NpcLimits.MinBranches || s.ChildCount > NpcLimits.MaxBranches)
                         Fail(Name(i) + " is a parallel: it needs " + NpcLimits.MinBranches + " to " + NpcLimits.MaxBranches + " branches.");
                     for (var c = s.FirstChild; c < s.FirstChild + s.ChildCount; c++)
-                        if (states[c].Kind != NpcStateKind.Composite) Fail("A branch of a parallel is a composite: " + Name(c) + ".");
-                    if (s.Globals.Count > 0) Fail(Name(i) + " is a parallel: it has no “any state” of its own.");
+                        if (states[c].Kind != NpcStateKind.Composite) Fail("A branch of a parallel is a group: " + Name(c) + ".");
+                    if (s.Globals.Count > 0) Fail(Name(i) + " is a parallel: it has no “Any time” transitions of its own.");
                 }
                 else if (s.IsContainer)
                 {
@@ -179,7 +179,7 @@ namespace Loreman.Npc
 
                 if (s.ActionIndex >= 0 && s.Kind != NpcStateKind.Action) Fail(Name(i) + " cannot have an action.");
                 s.Action = s.ActionIndex < 0 ? null : _d.Actions[s.ActionIndex];
-                if ((s.Flags & NpcStateFlags.Resume) != 0 && (s.Kind != NpcStateKind.Composite || i == 0)) Fail("Only a composite can resume: " + Name(i) + ".");
+                if ((s.Flags & NpcStateFlags.Resume) != 0 && (s.Kind != NpcStateKind.Composite || i == 0)) Fail("Only a group can remember its step: " + Name(i) + ".");
                 if ((s.Flags & NpcStateFlags.Uninterruptible) != 0 && (s.Kind == NpcStateKind.Exit || i == 0)) Fail(Name(i) + " cannot be uninterruptible.");
                 if (s.Exits.Count > 0 && s.Kind != NpcStateKind.SubBrain) Fail("Only a sub-brain has named exits: " + Name(i) + ".");
                 if (s.Kind == NpcStateKind.Exit)

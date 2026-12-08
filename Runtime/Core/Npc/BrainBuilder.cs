@@ -87,7 +87,7 @@ namespace Loreman.Npc
 
         public string Id { get; private set; }
 
-        /// <summary>The target of a transition that ends an interrupt and restores what it put aside. Outside an interrupt it ends the level with success.</summary>
+        /// <summary>“Resume” in Loreman: the target of a transition that ends an interrupt and restores what it put aside. Outside an interrupt it ends the level with success.</summary>
         public static NpcStateBuilder Back => BackTarget;
 
         private bool IsLevel => Kind == NpcStateKind.Composite || Kind == NpcStateKind.SubBrain;
@@ -188,7 +188,7 @@ namespace Loreman.Npc
             return this;
         }
 
-        /// <summary>A composite that is left unfinished goes on with its last state next time.</summary>
+        /// <summary>“Remember step” in Loreman: a composite (a Group) that is left unfinished goes on with its last state next time.</summary>
         public NpcStateBuilder Resume()
         {
             Flags |= NpcStateFlags.Resume;

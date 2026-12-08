@@ -33,7 +33,7 @@ namespace Loreman.Npc
             public NpcAction Action;
         }
 
-        /// <summary>One interrupt that waits for its “Back”.</summary>
+        /// <summary>One interrupt that waits for its “Resume”.</summary>
         private struct Interruption
         {
             public int Level;
@@ -519,7 +519,7 @@ namespace Loreman.Npc
             if (_binding.WarnedStack) return;
             _binding.WarnedStack = true;
             World.Log.Warning("Loreman NPC " + Id + ": the brain “" + Program.Name + "” cannot interrupt while " + NpcLimits.InterruptStack +
-                              " interrupts wait for their “Back”; the transition does nothing. (Said once for a brain.)");
+                              " interrupts wait for their “Resume”; the transition does nothing. (Said once for a brain.)");
         }
 
         /// <summary>True when the walk of this level is over: a transition has fired, or the budget of the tick has refused one.</summary>

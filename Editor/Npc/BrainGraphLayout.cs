@@ -78,8 +78,8 @@ namespace Loreman.Dialogues.Editor
                     (node.Kind == BrainGraphNodeKind.Frame ? Frames : Blocks).Add(node);
                 }
                 var inner = i == 0 ? 0 : depth[i] + 1;
-                if (state.Kind != NpcStateKind.Parallel && state.Globals.Count > 0) _any[i] = Marker(BrainGraphNodeKind.AnyState, i, new Rect(0, 0, AnyWidth, MarkerHeight), inner, "At any time");
-                if (goesBack[i]) _back[i] = Marker(BrainGraphNodeKind.Back, i, new Rect(0, 0, BackWidth, MarkerHeight), inner, "Back");
+                if (state.Kind != NpcStateKind.Parallel && state.Globals.Count > 0) _any[i] = Marker(BrainGraphNodeKind.AnyState, i, new Rect(0, 0, AnyWidth, MarkerHeight), inner, "Any time");
+                if (goesBack[i]) _back[i] = Marker(BrainGraphNodeKind.Back, i, new Rect(0, 0, BackWidth, MarkerHeight), inner, "Resume");
             }
         }
 
@@ -600,9 +600,9 @@ namespace Loreman.Dialogues.Editor
                 link.Chip = true;
                 var any = link.From.Kind == BrainGraphNodeKind.AnyState;
                 var label = link.Edges[0].Label;
-                if (link.Edges.Count > 1) link.Words = any ? "Any time ×" + link.Edges.Count : "×" + link.Edges.Count + " → Back";
+                if (link.Edges.Count > 1) link.Words = any ? "Any time ×" + link.Edges.Count : "×" + link.Edges.Count + " → Resume";
                 else if (any) link.Words = label.Length > 0 ? "Any time: " + label : "Any time";
-                else link.Words = label.Length > 0 ? label + " → Back" : "→ Back";
+                else link.Words = label.Length > 0 ? label + " → Resume" : "→ Resume";
                 marker.Hidden = !kept.Contains(marker);
             }
         }

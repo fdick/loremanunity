@@ -61,7 +61,7 @@ namespace Loreman.Npc
         /// <summary>The transition is gone (or has no limit or cooldown now): its counter or cooldown was dropped.</summary>
         TransitionRemoved,
 
-        /// <summary>An interrupt that waits for its “Back” and everything pushed after it could not be put back, and was dropped.</summary>
+        /// <summary>An interrupt that waits for its “Resume” and everything pushed after it could not be put back, and was dropped.</summary>
         InterruptDropped,
 
         /// <summary>An event that waited in the queue is not one this brain hears any more, or is damaged: it was dropped.</summary>

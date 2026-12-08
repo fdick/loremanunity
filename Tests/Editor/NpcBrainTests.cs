@@ -306,7 +306,7 @@ namespace Loreman.Dialogues.Tests
             StringAssert.Contains("no such variable", log.Warnings[0]);
             StringAssert.Contains("is a Marker", log.Warnings[1] + log.Warnings[2] + log.Warnings[3]);
             Assert.That(log.Warnings.Any(w => w.Contains("by name, not by key")));
-            Assert.That(log.Warnings.Any(w => w.Contains("no value that can be used")));
+            Assert.That(log.Warnings.Any(w => w.Contains("cannot be used")));
         }
 
         [Test]

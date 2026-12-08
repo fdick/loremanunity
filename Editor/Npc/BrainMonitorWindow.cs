@@ -39,7 +39,7 @@ namespace Loreman.Dialogues.Editor
         private const int RecentMoments = 8;
         private const string StylePath = "Packages/com.loreman.unity/Editor/Npc/BrainMonitor.uss";
         private const string AnyProfile = "(any profile)";
-        private const string AnyClass = "(any class)";
+        private const string AnyClass = "(any rate)";
         private const string NextChoice = "Next";
 
         private static readonly NpcTickClass[] Classes = (NpcTickClass[])Enum.GetValues(typeof(NpcTickClass));
@@ -582,7 +582,7 @@ namespace Loreman.Dialogues.Editor
             {
                 filtersOpen = !filtersOpen;
                 Refresh();
-            }) { name = "filters-toggle", text = "Filters", tooltip = "Narrow the list by profile, tick class or the state the NPC is in." };
+            }) { name = "filters-toggle", text = "Filters", tooltip = "Narrow the list by profile, update rate or the state the NPC is in." };
             bar.Add(_searchField);
             bar.Add(_filterButton);
             left.Add(bar);
@@ -590,7 +590,7 @@ namespace Loreman.Dialogues.Editor
             _filters = Box("filters", "bm-filters");
             _profileField = new DropdownField("Profile") { name = "profile", tooltip = "Only the NPCs of this profile." };
             _profileField.RegisterValueChangedCallback(e => _model.ProfileFilter = profile = e.newValue == AnyProfile ? string.Empty : e.newValue);
-            _classField = new DropdownField("Tick") { name = "tick-class", tooltip = "Only the NPCs ticked in this class (how often they think)." };
+            _classField = new DropdownField("Update rate") { name = "tick-class", tooltip = "Only the NPCs with this update rate." };
             _classField.choices = new List<string> { AnyClass }.Concat(Classes.Select(c => c.ToString())).ToList();
             _classField.SetValueWithoutNotify(tickClass >= 0 ? ((NpcTickClass)tickClass).ToString() : AnyClass);
             _classField.RegisterValueChangedCallback(e =>
@@ -671,7 +671,7 @@ namespace Loreman.Dialogues.Editor
             foreach (var each in (BrainRowMarker[])Enum.GetValues(typeof(BrainRowMarker)))
                 marker.EnableInClassList("bm-marker-" + each.ToString().ToLowerInvariant(), each == kind);
             Display(marker, kind != BrainRowMarker.None);
-            item.tooltip = row.Name + "\n" + BrainWords.Path(row.State) + "\nprofile " + row.Profile + "\ntick class " + row.TickClass
+            item.tooltip = row.Name + "\n" + BrainWords.Path(row.State) + "\nprofile " + row.Profile + "\nupdate rate " + row.TickClass
                 + (kind == BrainRowMarker.None ? string.Empty : "\n" + BrainMonitorRules.Explain(kind));
         }
 
@@ -887,7 +887,7 @@ namespace Loreman.Dialogues.Editor
             var theme = BrainGraphTheme.Current;
             Head("States");
             Key(theme.LeafLine, "NOW: what the NPC does (blue frames around it)");
-            Key(theme.AsideLine, "Put aside by an interrupt: waits for “Back”");
+            Key(theme.AsideLine, "Put aside by an interrupt: waits for Resume");
             Key(BrainGraphView.BreakpointColour, "Breakpoint");
             Head("Arrows: what they answered last");
             Color Of(Color c) => c * theme.VerdictShade + new Color(0, 0, 0, 1 - theme.VerdictShade);
@@ -900,7 +900,7 @@ namespace Loreman.Dialogues.Editor
             Head("A picked state");
             Key(theme.In, "arrows into it");
             Key(theme.Out, "arrows out of it; fainter: inherited from the states around it");
-            Line("A chip at a state is an “At any time” or “Back” arrow whose line would be long: point at it or click it to see the line.");
+            Line("A chip at a state is an “Any time” or “Resume” arrow whose line would be long: point at it or click it to see the line.");
             Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under In / Out of its state, or All connections.");
             Line("A small hop is where one line goes over another: they are not joined.");
             Head("Info");
@@ -1396,7 +1396,7 @@ namespace Loreman.Dialogues.Editor
             var instance = _model.Selected;
             _title.text = BrainMonitorModel.DefaultName(instance);
             _classChip.text = snap.TickClass.ToString();
-            _classChip.tooltip = "Tick class: how often it thinks.\n" + TickOf(snap);
+            _classChip.tooltip = "Update rate\n" + TickOf(snap);
             var parts = new List<string> { "brain " + snap.ProgramName, "id " + snap.InstanceId };
             _subtitle.text = string.Join("  ·  ", parts);
             _subtitle.tooltip = _subtitle.text + "\n" + TickOf(snap);
@@ -1819,7 +1819,7 @@ namespace Loreman.Dialogues.Editor
             row.Q<Label>("head").text = "#" + item.Depth + "  " + BrainWords.Path(item.LevelName) + " interrupted by " + (item.Handler.Length > 0 ? BrainWords.Path(item.Handler) : "?") + "  (" + BrainMonitorLook.Seconds(item.Age) + " ago)";
             var leaves = new List<string>();
             Leaves(item.Suspended, leaves);
-            row.Q<Label>("aside").text = "waits for “Back”: " + string.Join("  |  ", leaves);
+            row.Q<Label>("aside").text = "returns on Resume: " + string.Join("  |  ", leaves);
         }
 
         private static void Leaves(NpcFrameInfo frame, List<string> into)

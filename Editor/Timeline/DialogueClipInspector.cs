@@ -26,7 +26,7 @@ namespace Loreman.Dialogues.Timeline.Editor
             var length = DialogueClipFit.Measure(clip);
             if (length == null)
             {
-                EditorGUILayout.HelpBox("This dialogue is not in the project (sync the build: Tools → Loreman → Window).", MessageType.Warning);
+                EditorGUILayout.HelpBox("This dialogue is not in the project (sync the build: Tools → Loreman → Settings).", MessageType.Warning);
                 return;
             }
 

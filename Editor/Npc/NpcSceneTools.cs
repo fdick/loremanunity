@@ -58,7 +58,7 @@ namespace Loreman.Dialogues.Editor
             var markers = NpcMarkerLocator.FindAll();
             if (markers.Count == 0)
             {
-                EditorGUI.HelpBox(position, "No markers yet: add a .lorebuild with NPCs (Tools → Loreman → Window).", MessageType.Info);
+                EditorGUI.HelpBox(position, "No markers yet: add a .lorebuild with NPCs (Tools → Loreman → Settings).", MessageType.Info);
                 EditorGUI.EndProperty();
                 return;
             }
@@ -104,7 +104,7 @@ namespace Loreman.Dialogues.Editor
             var marker = (NpcMarker)target;
             if (marker.Id == Guid.Empty) EditorGUILayout.HelpBox("Pick the marker of Loreman this place is: an NPC that is sent to the marker goes here.", MessageType.Info);
             else if (NpcMarkerLocator.FindAll().Count > 0 && NpcMarkerLocator.NameOf(marker.Id) == null)
-                EditorGUILayout.HelpBox("The project does not declare this marker any more (deleted in Loreman?).", MessageType.Warning);
+                EditorGUILayout.HelpBox("This marker is no longer in the Catalog (deleted in Loreman?).", MessageType.Warning);
         }
     }
 

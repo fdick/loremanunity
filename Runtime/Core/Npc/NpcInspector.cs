@@ -43,7 +43,7 @@ namespace Loreman.Npc
         /// <summary>“Any state” transition whose target is the active state and that has no <c>Reenter</c>.</summary>
         AlreadyThere,
 
-        /// <summary>An interrupt whose target is active, already put aside, or that already waits for its “Back”.</summary>
+        /// <summary>An interrupt whose target is active, already put aside, or that already waits for its “Resume”.</summary>
         InterruptBlocked,
 
         /// <summary>An interrupt, and the stack of interrupts is full.</summary>
@@ -91,7 +91,7 @@ namespace Loreman.Npc
         /// <summary>An interrupt: the path of the level was put aside.</summary>
         Interrupt,
 
-        /// <summary>“Back”: the path an interrupt put aside is back.</summary>
+        /// <summary>“Resume”: the path an interrupt put aside is back.</summary>
         Back,
 
         /// <summary>A tool entered the state (<see cref="NpcInspector.TryEnterState"/>).</summary>
@@ -190,7 +190,7 @@ namespace Loreman.Npc
         /// <summary>The state it leaves; -1 for “any state”.</summary>
         public int From { get; internal set; } = -1;
 
-        /// <summary>The state it enters; -1 for “Back”.</summary>
+        /// <summary>The state it enters; -1 for “Resume”.</summary>
         public int To { get; internal set; } = -1;
 
         public string ToName { get; internal set; } = string.Empty;
@@ -249,7 +249,7 @@ namespace Loreman.Npc
         /// <summary>The condition was worked out when it was judged: true or false; null when it was not (nothing to ask, or an earlier check said no).</summary>
         public bool? ConditionHolds { get; internal set; }
 
-        public override string ToString() => (Kind == NpcTransitionKind.Global ? "any → " : From + " → ") + (To < 0 ? "Back" : ToName) + ": " + Verdict + (Reason.Length > 0 ? " (" + Reason + ")" : string.Empty);
+        public override string ToString() => (Kind == NpcTransitionKind.Global ? "Any time → " : From + " → ") + (To < 0 ? "Resume" : ToName) + ": " + Verdict + (Reason.Length > 0 ? " (" + Reason + ")" : string.Empty);
     }
 
     /// <summary>One state that is active (or put aside by an interrupt), with what it is doing.</summary>
@@ -275,7 +275,7 @@ namespace Loreman.Npc
 
         public bool IsMainBranch { get; internal set; }
 
-        /// <summary>Put aside by an interrupt: it waits for its “Back”, and its time stands still.</summary>
+        /// <summary>Put aside by an interrupt: it waits for its “Resume”, and its time stands still.</summary>
         public bool Suspended { get; internal set; }
 
         public bool Uninterruptible { get; internal set; }
@@ -307,13 +307,13 @@ namespace Loreman.Npc
         /// <summary>The transitions that leave this state: the local ones, then those that follow its end.</summary>
         public IReadOnlyList<NpcTransitionInfo> Outgoing { get; internal set; } = Array.Empty<NpcTransitionInfo>();
 
-        /// <summary>The “any state” transitions of the level this state holds (the root, a composite, a branch, a sub-brain): checked while the level is active.</summary>
+        /// <summary>The “Any time” transitions of the level this state holds (the root, a composite, a branch, a sub-brain): checked while the level is active.</summary>
         public IReadOnlyList<NpcTransitionInfo> AnyState { get; internal set; } = Array.Empty<NpcTransitionInfo>();
 
         public override string ToString() => Path.Length == 0 ? "(root)" : Path;
     }
 
-    /// <summary>One interrupt that waits for its “Back”.</summary>
+    /// <summary>One interrupt that waits for its “Resume”.</summary>
     public sealed class NpcInterruptInfo
     {
         internal NpcInterruptInfo() { }

@@ -203,7 +203,7 @@ namespace Loreman.Dialogues.Editor
         public string Nothing()
         {
             if (_catalogs == null || Chains().Count > 0) return string.Empty;
-            if (_catalogs.CatalogCount == 0) return "There is no quest catalog in the project: add a .lorebuild file with quests (Tools → Loreman → Window).";
+            if (_catalogs.CatalogCount == 0) return "There is no quest catalog in the project: add a .lorebuild file with quests (Tools → Loreman → Settings).";
             return ShowUnwired ? "The quest catalogs have no chains." : "Nothing in the open scene(s) refers to a quest of the catalogs.";
         }
     }

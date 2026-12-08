@@ -295,7 +295,7 @@ namespace Loreman.Dialogues.Editor
                     Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the marker " + row.Name + " has no object (bind one on the NPC, or add an NPC Marker with it to the scene): " +
                                                                             "a state that goes there fails.", brain));
                 else if (row.Undeclared)
-                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the marker " + row.Id.ToString("D") + " is not declared in the project any more.", brain));
+                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the marker " + row.Id.ToString("D") + " is no longer in the Catalog.", brain));
             }
             foreach (var row in Classes)
             {
@@ -312,14 +312,14 @@ namespace Loreman.Dialogues.Editor
                 if (item == null) continue;
                 var index = program.FindVariable(item.Key);
                 if (index < 0)
-                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the parameter " + item.Name + " is overridden and the brain has no such parameter now. The override is ignored.", brain));
+                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the parameter " + item.Name + " is customized, and the brain has no such parameter now. The custom value is ignored.", brain));
                 else if (program.Variable(index).Type != item.Type)
-                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the parameter " + item.Name + " is overridden as a " + item.Type + " and is a " + program.Variable(index).Type + " now. The override is ignored.", brain));
+                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the parameter " + item.Name + " is customized as a " + item.Type + " and is a " + program.Variable(index).Type + " now. The custom value is ignored.", brain));
                 else if (!item.TryGetValue(out _))
-                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the override of " + item.Name + " has no value that can be used. It is ignored.", brain));
+                    Problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the custom value of " + item.Name + " cannot be used. It is ignored.", brain));
             }
             if (Found.Npc.IsTemplate)
-                Problems.Add(new NpcProblem(NpcProblemSeverity.Info, who + ": " + brain.Npc + " is a template in Loreman (a profile to inherit from); it is usually not put in a scene.", brain));
+                Problems.Add(new NpcProblem(NpcProblemSeverity.Info, who + ": " + brain.Npc + " is a template in Loreman (a base for variants); it is usually not put in a scene.", brain));
         }
     }
 
@@ -352,7 +352,7 @@ namespace Loreman.Dialogues.Editor
                 }
                 var inspection = NpcBrainInspection.Of(brain, lookup, sceneMarkers);
                 if (!inspection.HasCatalogs)
-                    problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": no NPCs are imported in this project (add a .lorebuild with NPCs and sync it: Tools → Loreman → Window).", brain));
+                    problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": no NPCs are imported in this project (add a .lorebuild with NPCs and sync it: Tools → Loreman → Settings).", brain));
                 else if (inspection.IsMissing)
                     problems.Add(new NpcProblem(NpcProblemSeverity.Error, who + ": the NPC " + brain.Npc + " is not in the project (deleted in Loreman, left out of the build as a draft, or the build is not synced).", brain));
                 else problems.AddRange(inspection.Problems);
@@ -370,7 +370,7 @@ namespace Loreman.Dialogues.Editor
                 var who = "NPC Marker " + marker.name;
                 if (marker.Id == Guid.Empty) problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": no marker is picked, so no NPC can go here.", marker));
                 else if (lookup.HasCatalogs && !lookup.TryFindMarker(marker.Id, out _))
-                    problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the marker " + marker.Id.ToString("D") + " is not declared in the project (deleted in Loreman?).", marker));
+                    problems.Add(new NpcProblem(NpcProblemSeverity.Warning, who + ": the marker " + marker.Id.ToString("D") + " is not in the Catalog (deleted in Loreman?).", marker));
             }
             return problems;
         }

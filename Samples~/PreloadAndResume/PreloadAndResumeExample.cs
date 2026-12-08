@@ -39,7 +39,7 @@ namespace Loreman.Dialogues.Samples
             }
             catch (Exception e)
             {
-                _status = e.Message + "\n\nIs the build synced? Tools → Loreman → Window.";
+                _status = e.Message + "\n\nIs the build synced? Tools → Loreman → Settings.";
                 Debug.LogException(e);
             }
         }

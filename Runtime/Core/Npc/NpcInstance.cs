@@ -194,7 +194,7 @@ namespace Loreman.Npc
             return text.ToString();
         }
 
-        /// <summary>How many interrupts wait for their “Back”.</summary>
+        /// <summary>How many interrupts wait for their “Resume”.</summary>
         public int InterruptDepth => _stackCount;
 
         /// <summary>Events that wait for a tick (or for their time to run out).</summary>

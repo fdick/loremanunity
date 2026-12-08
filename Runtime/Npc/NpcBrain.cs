@@ -28,13 +28,13 @@ namespace Loreman.Npc
         [Tooltip("Names this NPC in a saved game and in the world. Made by the editor; a copy of the object gets another one. Empty: one is made for each run.")]
         [SerializeField] private string instanceId = string.Empty;
 
-        [Tooltip("How often the NPC is ticked when it starts. A level-of-detail policy of the world may change it later.")]
+        [Tooltip("Update rate when it starts. A level-of-detail policy of the world may change it later.")]
         [SerializeField] private NpcStartClass tickClass = NpcStartClass.FromNpc;
 
         [Tooltip("When the object is disabled or destroyed, keep the state of the NPC in the world as a saved record: it is given back when the NPC is spawned again, and a save writes it. Off: the state is lost and the brain starts anew.")]
         [SerializeField] private bool keepStateWhenDisabled;
 
-        [Tooltip("Values for the parameters of the brain of this NPC, instead of the ones Loreman gives.")]
+        [Tooltip("Custom values for the parameters of the brain, instead of the ones Loreman gives.")]
         [SerializeField] private List<NpcParamOverride> parameters = new List<NpcParamOverride>();
 
         [Tooltip("The object that is each marker of Loreman for this NPC. A marker that is not here is looked for among the NPC Markers of the scene.")]

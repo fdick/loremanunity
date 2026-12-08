@@ -16,7 +16,7 @@ namespace Loreman.Npc
         /// <summary>States of a saved path: every state of an instance is in it at most once.</summary>
         public const int FramesPerInstance = NpcLimits.StatesPerProgram + 1;
 
-        /// <summary>Interrupts that wait for their “Back” in one instance (what the runtime allows).</summary>
+        /// <summary>Interrupts that wait for their “Resume” in one instance (what the runtime allows).</summary>
         public const int StackDepth = NpcLimits.InterruptStack;
 
         /// <summary>Entries of a list that has no bound of its own in the program: variables, counters, cooldowns, shared variables.</summary>
@@ -106,7 +106,7 @@ namespace Loreman.Npc
         public string data = string.Empty;
     }
 
-    /// <summary>One interrupt that waits for its “Back”: the state that was put aside (and everything below it), and the transition that put it there.</summary>
+    /// <summary>One interrupt that waits for its “Resume”: the state that was put aside (and everything below it), and the transition that put it there.</summary>
     [Serializable]
     public sealed class NpcStackSave
     {

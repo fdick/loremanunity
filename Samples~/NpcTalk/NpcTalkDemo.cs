@@ -138,7 +138,7 @@ namespace Loreman.Dialogues.Samples.NpcTalkExample
             else if (e.type == EventType.KeyUp) _keys.Remove(e.keyCode);
 
             var talking = _npc.IsActive("Talk");
-            GUI.Label(new Rect(10, 6, 560, 24), "Villager: " + _npc.DescribeActive() + (_npc.InterruptDepth > 0 ? "   (an interrupt is waiting for Back)" : ""));
+            GUI.Label(new Rect(10, 6, 560, 24), "Villager: " + _npc.DescribeActive() + (_npc.InterruptDepth > 0 ? "   (returns on Resume)" : ""));
 
             var close = DistanceToVillager <= talkDistance;
             GUI.enabled = close && !talking && _dialogues.IsReady;

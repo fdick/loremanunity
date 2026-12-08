@@ -96,7 +96,7 @@ namespace Loreman.Dialogues.Editor
             root.Add(_quests);
 
             root.Add(Section("NPCs in the project"));
-            root.Add(new Button(() => NpcCodegenEditor.GenerateAll(CodegenMode.Generate, true)) { text = "Generate code", tooltip = "Makes the C# classes of the NPC declarations (also Tools → Loreman → NPC → Generate code). Your own classes are never changed.", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
+            root.Add(new Button(() => NpcCodegenEditor.GenerateAll(CodegenMode.Generate, true)) { text = "Generate code", tooltip = "Makes the C# classes for the NPC Catalog (also Tools → Loreman → NPC → Generate code). Your own classes are never changed.", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             root.Add(new Button(BrainMonitorWindow.Open) { text = "NPC Monitor…", tooltip = "The NPC Brains of the open scene that have a problem, and in Play Mode the state machine of an NPC as it runs: active path, what each transition answered, memory, events, history (also Tools → Loreman → NPC Monitor).", style = { alignSelf = Align.FlexStart, marginBottom = 4 } });
             _npcs = new VisualElement();
             root.Add(_npcs);
@@ -441,17 +441,17 @@ namespace Loreman.Dialogues.Editor
             var row = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 4 } };
             row.Add(new Button(() => RunCodegen(catalog, CodegenMode.Generate)) { text = "Generate code" });
             row.Add(new Button(() => RunCodegen(catalog, CodegenMode.ApplyRenames)) { text = "Apply renames", tooltip = "A rename in Loreman keeps the C# names. This makes them follow; the classes of your game that stand on the old names must be renamed by you." });
-            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.RebindIds)) { text = "Rebind ids", tooltip = "For a copy of a Loreman project (it has new ids): takes the code over to them, by the name and the shape of each declaration." });
-            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.CleanUp)) { text = "Clean up", tooltip = "Removes the base classes of deleted declarations, and your classes that stand on them when you did not change them." });
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.RebindIds)) { text = "Rebind ids", tooltip = "For a copy of a Loreman project (it has new ids): takes the code over to them, by the name and the shape of each Catalog entry." });
+            row.Add(new Button(() => RunCodegen(catalog, CodegenMode.CleanUp)) { text = "Clean up", tooltip = "Removes the base classes of deleted Catalog entries, and your classes that stand on them when you did not change them." });
             card.Add(row);
 
             var report = NpcBindingTable.Check(data, catalog.ProjectGuid);
             if (report.Rows.Count == 0)
             {
-                card.Add(new Label("The build declares nothing the game has to implement.") { style = { opacity = 0.7f } });
+                card.Add(new Label("Nothing in the Catalog for the game to implement.") { style = { opacity = 0.7f } });
                 return card;
             }
-            card.Add(NpcTableRow("Declaration", "Class", "Status", null, true));
+            card.Add(NpcTableRow("Catalog", "Class", "Status", null, true));
             foreach (var r in report.Rows)
             {
                 var color = r.Status == NpcBindStatus.Ready ? new Color(0.35f, 0.75f, 0.4f)

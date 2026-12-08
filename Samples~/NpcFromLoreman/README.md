@@ -9,7 +9,7 @@ NPCs made in Loreman, in a scene: three objects, each with a brain that Loreman 
    - The **brown capsule** is the *Beggar*: he says one line now and then, from the string table of the NPCs (switch the language of Localization to see the Russian one).
    - Tick **Night**: the guards go to sleep (the state `Sleep`, which waits as long as the brain says: here an "hour" is a second).
    - The top left shows where each NPC is in its brain (`Patrol/Rest`, `Chat`, `Sleep`, ...).
-3. Press **Talk to the guard** while the Guard is walking, and see what the brain does: the NPC leaves what it was doing and **returns to it** afterwards (an *interrupt with a way back*). Select the Guard in Play Mode: the inspector shows its state and tick class.
+3. Press **Talk to the guard** while the Guard is walking, and see what the brain does: the NPC leaves what it was doing and **returns to it** afterwards (an *Interrupt* that ends in *Resume*). Select the Guard in Play Mode: the inspector shows its state and update rate.
 
 ## How it is built (look at the objects of the scene)
 
@@ -19,9 +19,9 @@ NPCs made in Loreman, in a scene: three objects, each with a brain that Loreman 
 | Gate, Forge, Bed | `NPC Marker`: the object is the place of that marker of Loreman for **every** NPC (the brain says “go to the Forge”; the nearest *Forge* of the scene is where the NPC goes) |
 | NPC From Loreman | `NpcFromLoremanDemo`: tells the world of NPCs where the classes of the game are, fits the materials to the render pipeline, draws the buttons |
 
-Select the **Guard**: the inspector of the `NPC Brain` lists the markers its brain needs and what stands for each (*an NPC Marker of the scene*), the parameters of the brain (tick the box to give this NPC another value), and the classes of the game for its actions. *Tools → Loreman → NPC → Check Scene* lists what is wrong in the open scenes.
+Select the **Guard**: the inspector of the `NPC Brain` lists the markers its brain needs and what stands for each (*an NPC Marker of the scene*), the parameters of the brain (tick the box to customize one for this NPC), and the classes of the game for its actions. *Tools → Loreman → NPC → Check Scene* lists what is wrong in the open scenes.
 
-The game's part is in `NpcFromLoremanGame.cs`: a class for each action Loreman declared (`Sleep`, `Say`, `Talk`) and an answer for each query (`IsNight`, `Reputation`), and the table `SampleClasses` that says which class is for which declaration. **No script of the sample runs for an NPC**: the NPCs live in the world of `NpcWorlds`, which one component, the *NPC World Runner*, ticks (it is made by itself when the first NPC starts).
+The game's part is in `NpcFromLoremanGame.cs`: a class for each action of the Catalog (`Sleep`, `Say`, `Talk`) and an answer for each query (`IsNight`, `Reputation`), and the table `SampleClasses` that says which class is for which Catalog entry. **No script of the sample runs for an NPC**: the NPCs live in the world of `NpcWorlds`, which one component, the *NPC World Runner*, ticks (it is made by itself when the first NPC starts).
 
 ## Make it yours
 

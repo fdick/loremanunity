@@ -135,8 +135,8 @@ namespace Loreman.Dialogues.Editor
         {
             var any = edge.From.Kind == BrainGraphNodeKind.AnyState;
             var back = edge.To.Kind == BrainGraphNodeKind.Back;
-            var from = any ? "At any time" + (edge.From.State == 0 ? string.Empty : " in " + Name(program, edge.From.State)) : Name(program, edge.From.State);
-            var pair = !any && !back ? Pair(program, edge.From.State, edge.To.State) : from + " → " + (back ? "Back" : Name(program, edge.To.State));
+            var from = any ? "Any time" + (edge.From.State == 0 ? string.Empty : " in " + Name(program, edge.From.State)) : Name(program, edge.From.State);
+            var pair = !any && !back ? Pair(program, edge.From.State, edge.To.State) : from + " → " + (back ? "Resume" : Name(program, edge.To.State));
             return new BrainConnectionRow
             {
                 Transition = edge.Transition, Badge = edge.Link.Badge ? edge.Link.Letter : edge.Link.Edges.Count > 1 ? "×" + edge.Link.Edges.Count : string.Empty,
@@ -186,7 +186,7 @@ namespace Loreman.Dialogues.Editor
             return side ? program.State(from).Name + " → " + program.State(to).Name : Name(program, from) + " → " + Name(program, to);
         }
 
-        private static string To(NpcTransitionInfo t) => t.To < 0 ? "Back" : BrainWords.Path(t.ToName);
+        private static string To(NpcTransitionInfo t) => t.To < 0 ? "Resume" : BrainWords.Path(t.ToName);
 
         /// <summary>What an arrow answers now: a badge, a fact, and the sentence behind it.</summary>
         /// <param name="owner">The frame the arrow is checked in (the state it leaves, or the level of an “any time” arrow); null when the NPC is not in it.</param>
@@ -218,7 +218,7 @@ namespace Loreman.Dialogues.Editor
         private static string Flags(NpcTransitionInfo t)
         {
             var flags = new List<string>();
-            if (t.IsInterrupt) flags.Add("interrupt: can come Back");
+            if (t.IsInterrupt) flags.Add("interrupt: can Resume");
             if (t.IsForced) flags.Add("forced");
             if (t.Reenters) flags.Add("may re-enter");
             if (t.Priority != 0) flags.Add("priority " + t.Priority);
@@ -285,11 +285,11 @@ namespace Loreman.Dialogues.Editor
                     break;
                 case NpcTransitionVerdict.InterruptBlocked:
                     // the three cases the engine tells apart
-                    var why = t.Reason.EndsWith("the active state") ? "target already active" : t.Reason.Contains("already put aside") ? "target is put aside" : "earlier interrupt awaits Back";
+                    var why = t.Reason.EndsWith("the active state") ? "target already active" : t.Reason.Contains("already put aside") ? "target is put aside" : "earlier interrupt awaits Resume";
                     Say(row, BrainTone.Blocked, "Blocked", why, Sentence(t.Reason));
                     break;
                 case NpcTransitionVerdict.StackFull:
-                    Say(row, BrainTone.Blocked, "Blocked", NpcLimits.InterruptStack + " interrupts await Back", Sentence(t.Reason));
+                    Say(row, BrainTone.Blocked, "Blocked", NpcLimits.InterruptStack + " interrupts await Resume", Sentence(t.Reason));
                     break;
                 case NpcTransitionVerdict.OverBudget:
                     Say(row, BrainTone.Ready, "Next tick", NpcLimits.TransitionsPerTick + "-transition limit hit", "Ready, but this tick already made " + NpcLimits.TransitionsPerTick + " transitions: it goes on in the next one.");
@@ -457,8 +457,8 @@ namespace Loreman.Dialogues.Editor
             var why = Arrow(snap, info);
             string end;
             if (incoming && t.Kind == NpcTransitionKind.Global)
-                end = "At any time" + (t.Level == 0 || t.Level == program.State(arrow.Anchor).Parent ? string.Empty : " in " + Name(program, t.Level));
-            else if (arrow.Other < 0) end = "Back";
+                end = "Any time" + (t.Level == 0 || t.Level == program.State(arrow.Anchor).Parent ? string.Empty : " in " + Name(program, t.Level));
+            else if (arrow.Other < 0) end = "Resume";
             else
             {
                 var beside = program.State(arrow.Other).Parent == program.State(arrow.Anchor).Parent;
@@ -523,7 +523,7 @@ namespace Loreman.Dialogues.Editor
                 foreach (var t in frame.Outgoing) report.Rows.Add(Explain(snap.Program, t, frame, snap.Observed));
             }
             if (Ended(frame)) return; // nothing inside it is checked any more
-            AnyTime(report, snap, frame, "At any time");
+            AnyTime(report, snap, frame, "Any time");
             foreach (var child in frame.Children) Add(report, snap, child);
         }
 
@@ -558,7 +558,7 @@ namespace Loreman.Dialogues.Editor
                 row.Detail = "Checked again when the NPC is back in " + Name(snap.Program, source) + ".\nArrow: " + When(info);
             }
             if (global) row.Title = "Any time" + (transition.Level == 0 ? string.Empty : " in " + Name(snap.Program, transition.Level)) + " → " + To(info);
-            else row.Title = info.To < 0 ? Name(snap.Program, transition.From) + " → Back" : Pair(snap.Program, transition.From, info.To);
+            else row.Title = info.To < 0 ? Name(snap.Program, transition.From) + " → Resume" : Pair(snap.Program, transition.From, info.To);
             return row;
         }
 
@@ -603,7 +603,7 @@ namespace Loreman.Dialogues.Editor
                         foreach (var t in frame.Outgoing) report.Rows.Add(Explain(program, t, frame, snap.Observed));
                     }
                     // the “any time” arrows inside the state itself move it within; they do not take it out
-                    if (frame != active) AnyTime(report, snap, frame, "At any time");
+                    if (frame != active) AnyTime(report, snap, frame, "Any time");
                 }
                 if (report.Rows.Count == 0) report.Summary = "No arrow leads out";
                 else if (report.Rows.Count(r => r.IsHeader) == 1 && report.Rows[0].Title == "From " + name) report.Rows.RemoveAt(0);
@@ -664,7 +664,7 @@ namespace Loreman.Dialogues.Editor
             else if (arrows.Count == 0)
             {
                 if (!isStart) Because("No arrow leads to " + entry, "No arrow leads to " + entry + ". Only “Go there” or a saved game can put the NPC there.");
-                else if (Resumes(levelState)) Because(outer + " resumes where it was left", outer + " goes on where it was left. It begins at " + entry + " only the first time, or after it finished.");
+                else if (Resumes(levelState)) Because(outer + " remembers its step", outer + " goes on with the state it was in. It begins at " + entry + " only the first time, or after it finished.");
                 else Because(entry + " is the start of " + outer, entry + " is where " + outer + " begins: the NPC is there when that is entered or starts again.");
             }
             else if (here.Count > 0)
@@ -675,7 +675,7 @@ namespace Loreman.Dialogues.Editor
             else if (Into(program, first).Select(i => program.Transition(i)).Where(t => t.Kind != NpcTransitionKind.Global).Select(t => t.From).FirstOrDefault(s => PutAside(snap, s) != null) is int waiting && waiting > 0)
             {
                 var from = Name(program, waiting);
-                Because("Way in starts at " + from + ", put aside until Back",
+                Because("Way in starts at " + from + ", put aside until Resume",
                     "The way there starts in " + from + ", which an interrupt has put aside: that arrow is checked again " + WayBack(program, PutAside(snap, waiting)) + ".");
             }
             else
@@ -691,12 +691,12 @@ namespace Loreman.Dialogues.Editor
             return report;
         }
 
-        private static string OnBack(BrainProgram program, NpcInterruptInfo interrupt) => interrupt.Level == 0 ? "on Back" : "on a Back in " + Name(program, interrupt.Level);
+        private static string OnBack(BrainProgram program, NpcInterruptInfo interrupt) => interrupt.Level == 0 ? "on Resume" : "on Resume in " + Name(program, interrupt.Level);
 
         // the handler may have moved on: what counts is an arrow to Back in the level that was interrupted
         private static string WayBack(BrainProgram program, NpcInterruptInfo interrupt) =>
-            "when an arrow to Back is taken" + (interrupt.Level == 0 ? string.Empty : " in " + Name(program, interrupt.Level))
-            + " (an “at any time” arrow that is no interrupt gives the return up)";
+            "when an arrow to Resume is taken" + (interrupt.Level == 0 ? string.Empty : " in " + Name(program, interrupt.Level))
+            + " (an “Any time” arrow that is no interrupt gives the return up)";
 
         private static bool Resumes(BrainState state) => (state.Flags & NpcStateFlags.Resume) != 0;
 
@@ -716,7 +716,7 @@ namespace Loreman.Dialogues.Editor
                     continue;
                 }
                 var into = Into(program, chain[j]);
-                if (start) report.Header("Then " + parent.Name + " resumes where left", parent.Name + " goes on where it was left (at " + name + " the first time, or after it finished); otherwise it has to get there.");
+                if (start) report.Header("Then " + parent.Name + " remembers its step", parent.Name + " goes on with the state it was in (at " + name + " the first time, or after it finished); otherwise it has to get there.");
                 else report.Header("Then in " + Name(program, chain[j - 1]) + (into.Count == 0 ? ": no arrow to " + name : string.Empty), "Once inside " + Name(program, chain[j - 1]) + " it still has to reach " + name + ".");
                 foreach (var i in into) report.Rows.Add(Arrow(snap, infoOf(i)));
             }

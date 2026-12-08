@@ -267,7 +267,7 @@ namespace Loreman.Npc
             var level = global ? origin : _flat[origin].Parent;
             if (level < 0)
             {
-                _problems.Add("Nothing leaves the root: use Any(target) for a transition from any state.");
+                _problems.Add("Nothing leaves the root: use Any(target) for an “Any time” transition.");
                 return;
             }
             var to = -1;

@@ -25,7 +25,7 @@ namespace Loreman.Dialogues.Editor
             position = EditorGUI.PrefixLabel(position, label);
             if (catalogs.Count == 0)
             {
-                EditorGUI.HelpBox(position, "No catalog yet: add a .lorebuild file (Tools → Loreman → Window).", MessageType.Info);
+                EditorGUI.HelpBox(position, "No catalog yet: add a .lorebuild file (Tools → Loreman → Settings).", MessageType.Info);
                 EditorGUI.EndProperty();
                 return;
             }

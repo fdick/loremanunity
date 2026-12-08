@@ -18,7 +18,7 @@ namespace Loreman.Dialogues.Samples.NpcCrowdExample
         [SerializeField] private Transform player, floor;
         [SerializeField] private Camera view;
         [SerializeField] private int count = 1000;
-        [Tooltip("One for each tick class (Active, Near, Far, Asleep); GPU instancing must be on.")]
+        [Tooltip("One for each update rate (Active, Near, Far, Asleep); GPU instancing must be on.")]
         [SerializeField] private Material[] classMaterials;
 
         private static readonly int[] Counts = { 100, 500, 1000, 2000 };
@@ -247,7 +247,7 @@ namespace Loreman.Dialogues.Samples.NpcCrowdExample
             }
             _auto = GUI.Toggle(new Rect(14, 110, 420, 22), _auto, " The player walks by itself (off: WASD, arrows or the buttons)");
 
-            GUI.Label(new Rect(14, 138, 420, 22), "In a class:  <color=#4dff4d>Active " + _stats.Active + "</color>   <color=#ffe633>Near " + _stats.Near + "</color>   <color=#ff8c26>Far " + _stats.Far +
+            GUI.Label(new Rect(14, 138, 420, 22), "Update rate:  <color=#4dff4d>Active " + _stats.Active + "</color>   <color=#ffe633>Near " + _stats.Near + "</color>   <color=#ff8c26>Far " + _stats.Far +
                                                   "</color>   <color=#9a9ab0>Asleep " + _stats.Asleep + "</color>");
             GUI.Label(new Rect(14, 160, 420, 22), "Ticked in the last frame: " + _stats.Ticked + "     deferred by the budget: " + _stats.Deferred);
             GUI.Label(new Rect(14, 182, 420, 22), "NpcWorld.Update: " + _stats.LastMs.ToString("0.000") + " ms now, mean " + _stats.AverageMs.ToString("0.000") + ", worst " + _stats.WorstMs.ToString("0.000") +

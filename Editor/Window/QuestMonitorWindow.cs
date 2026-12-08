@@ -364,7 +364,7 @@ namespace Loreman.Dialogues.Editor
                     type = HelpBoxMessageType.Error;
                     break;
                 case QuestMonitorStatus.NoQuests:
-                    text = "There are no quest chains. Is a build with quests synced (Tools → Loreman → Window)? With the Addressables play mode 'Use Existing Build', build Addressables again.";
+                    text = "There are no quest chains. Is a build with quests synced (Tools → Loreman → Settings)? With the Addressables play mode 'Use Existing Build', build Addressables again.";
                     type = HelpBoxMessageType.Warning;
                     break;
             }

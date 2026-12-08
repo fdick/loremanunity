@@ -95,7 +95,7 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             now = BrainNow.Of(NpcInspector.Snapshot(npc));
             Assert.AreEqual("Fight", now.Title);
-            Assert.AreEqual("Put aside: Patrol › Walk, returns on Back", now.Notes[0]);
+            Assert.AreEqual("Put aside: Patrol › Walk, returns on Resume", now.Notes[0]);
             StringAssert.Contains("gives the return up", now.Details[0]);
             StringAssert.StartsWith("Left Patrol ", now.Notes[1]);
             StringAssert.EndsWith(" on Shout", now.Notes[1]);
@@ -227,7 +227,7 @@ namespace Loreman.Dialogues.Tests
             var npc = Observed(rig, b);
             var rows = BrainWhy.Next(NpcInspector.Snapshot(npc)).Rows;
             CollectionAssert.AreEqual(new[] { "→ Flee", "→ Patrol › Look" }, rows.Where(r => !r.IsHeader).Select(r => r.Title));
-            CollectionAssert.AreEqual(new[] { "From Patrol", "→ Flee", "At any time in Patrol", "→ Patrol › Look" }, Why(npc, "Patrol/Walk").Rows.Select(r => r.Title));
+            CollectionAssert.AreEqual(new[] { "From Patrol", "→ Flee", "Any time in Patrol", "→ Patrol › Look" }, Why(npc, "Patrol/Walk").Rows.Select(r => r.Title));
             rig.World.Send(npc, new NpcEvent(Shout));
             rig.Tick();
             Assert.IsTrue(npc.IsActive("Flee"), "and so it is");
@@ -334,8 +334,8 @@ namespace Loreman.Dialogues.Tests
             var npc = Observed(rig, b);
             var report = Why(npc, "Job/Saw");
             var then = report.Rows.Single(r => r.IsHeader && r.Title.StartsWith("Then"));
-            Assert.AreEqual("Then Job resumes where left", then.Title);
-            StringAssert.Contains("goes on where it was left (at Saw the first time, or after it finished)", then.Detail);
+            Assert.AreEqual("Then Job remembers its step", then.Title);
+            StringAssert.Contains("goes on with the state it was in (at Saw the first time, or after it finished)", then.Detail);
         }
 
         [Test]
@@ -408,11 +408,11 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             Assert.AreEqual("Patrol › Walk is put aside", Why(npc, "Patrol/Walk").Title);
             var inside = Why(npc, "Patrol/Rest");
-            Assert.AreEqual("Patrol is put aside; returns on Back", inside.Summary);
+            Assert.AreEqual("Patrol is put aside; returns on Resume", inside.Summary);
             StringAssert.Contains("gives the return up", inside.Detail);
             Assert.AreEqual("Put aside", inside.Rows.Single(r => !r.IsHeader).Word);
             var sleep = Why(npc, "Sleep");
-            Assert.AreEqual("Way in starts at Patrol, put aside until Back", sleep.Summary);
+            Assert.AreEqual("Way in starts at Patrol, put aside until Resume", sleep.Summary);
             StringAssert.Contains("which an interrupt has put aside", sleep.Detail);
 
             var lonely = new BrainBuilder("lonely");

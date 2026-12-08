@@ -447,7 +447,7 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             _model.Poll();
             var rows = BrainWhy.Next(_model.Snapshot).Rows;
-            CollectionAssert.AreEqual(new[] { "At any time", "From Patrol › Walk" }, rows.Where(r => r.IsHeader).Select(r => r.Title));
+            CollectionAssert.AreEqual(new[] { "Any time", "From Patrol › Walk" }, rows.Where(r => r.IsHeader).Select(r => r.Title));
             var arrows = rows.Where(r => !r.IsHeader).ToList();
             CollectionAssert.AreEqual(new[] { "→ Fight", "→ Patrol › Rest" }, arrows.Select(r => r.Title), "outer before inner");
             CollectionAssert.AreEqual(new[] { BrainTone.Waiting, BrainTone.False }, arrows.Select(r => r.Tone));

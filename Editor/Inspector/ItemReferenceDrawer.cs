@@ -25,7 +25,7 @@ namespace Loreman.Dialogues.Editor
             var entries = ItemLocator.FindAll();
             if (entries.Count == 0)
             {
-                EditorGUI.HelpBox(position, "No items yet: add a .lorebuild file with items (Tools → Loreman → Window).", MessageType.Info);
+                EditorGUI.HelpBox(position, "No items yet: add a .lorebuild file with items (Tools → Loreman → Settings).", MessageType.Info);
                 EditorGUI.EndProperty();
                 return;
             }

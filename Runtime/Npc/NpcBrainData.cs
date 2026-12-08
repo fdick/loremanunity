@@ -8,7 +8,7 @@ namespace Loreman.Npc
     /// <summary>How often an <see cref="NpcBrain"/> is ticked when it starts.</summary>
     public enum NpcStartClass
     {
-        /// <summary>What Loreman says for the NPC (its tick class, or that of its base), and Active when it says nothing.</summary>
+        /// <summary>What Loreman says for the NPC (its update rate, or that of its base), and Active when it says nothing.</summary>
         FromNpc = 0,
         Active = 1,
         Near = 2,
@@ -178,22 +178,22 @@ namespace Loreman.Npc
                 if (index < 0)
                 {
                     index = program.FindVariable(item.Name); // a copy of a project has other keys; the name still says
-                    if (index >= 0) log.Warning("Loreman: the override of “" + item.Name + "” of the NPC " + who + " was found by name, not by key (is this a copy of the project?). Pick the parameter again to fix it.");
+                    if (index >= 0) log.Warning("Loreman: the custom value of “" + item.Name + "” of the NPC " + who + " was found by name, not by key (is this a copy of the project?). Pick the parameter again to fix it.");
                 }
                 if (index < 0)
                 {
-                    log.Warning("Loreman: the NPC " + who + " overrides “" + item.Name + "”, and the brain of “" + definition.Program.Name + "” has no such variable now (removed or renamed in Loreman?). The override is ignored.");
+                    log.Warning("Loreman: the NPC " + who + " customizes “" + item.Name + "”, and the brain of “" + definition.Program.Name + "” has no such variable now (removed or renamed in Loreman?). The custom value is ignored.");
                     continue;
                 }
                 var variable = program.Variable(index);
                 if (variable.Type != item.Type)
                 {
-                    log.Warning("Loreman: the override of “" + item.Name + "” of the NPC " + who + " is a " + item.Type + ", and the variable is a " + variable.Type + " now. The override is ignored.");
+                    log.Warning("Loreman: the custom value of “" + item.Name + "” of the NPC " + who + " is a " + item.Type + ", and the variable is a " + variable.Type + " now. The custom value is ignored.");
                     continue;
                 }
                 if (!item.TryGetValue(out var value))
                 {
-                    log.Warning("Loreman: the override of “" + item.Name + "” of the NPC " + who + " has no value that can be used. It is ignored.");
+                    log.Warning("Loreman: the custom value of “" + item.Name + "” of the NPC " + who + " cannot be used. It is ignored.");
                     continue;
                 }
                 spawn.SetKey(variable.Key, value);

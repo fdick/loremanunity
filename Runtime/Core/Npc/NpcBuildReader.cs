@@ -375,7 +375,7 @@ namespace Loreman.Npc
                     if (program < 0 || program >= programs.Count) throw new DialogueFormatException("An NPC of the NPC data runs a program that is not there.");
                     var flags = n.ReadByte();
                     var tick = n.ReadByte();
-                    if (tick != NoTickClass && tick > (byte)NpcTickClass.Asleep) throw new DialogueFormatException("An NPC of the NPC data has a tick class this package does not know.");
+                    if (tick != NoTickClass && tick > (byte)NpcTickClass.Asleep) throw new DialogueFormatException("An NPC of the NPC data has an update rate this package does not know.");
                     var values = new NpcValueSetting[Count(n, 9, "values")];
                     for (var i = 0; i < values.Length; i++) values[i] = new NpcValueSetting(n.ReadInt64(), ReadValue(n));
                     // a value is for a variable the program has, of the type it has, that an instance may be given (not one of the world: the NPC does not own it)

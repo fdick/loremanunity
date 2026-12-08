@@ -402,7 +402,7 @@ namespace Loreman.Dialogues.Tests
             Assert.AreEqual(NpcTransitionVerdict.NotJudged, back.Verdict);
             Assert.IsFalse(back.Current);
             Assert.Less(BrainGraphView.ColourOf(back).a, 1);
-            Assert.AreEqual(NpcTransitionVerdict.NoEvent, Edge(graph, "At any time", "Fight").Verdict);
+            Assert.AreEqual(NpcTransitionVerdict.NoEvent, Edge(graph, "Any time", "Fight").Verdict);
             var tip = BrainGraphModel.Describe(npc.Program, out0, NpcInspector.Transition(npc, out0.Transition));
             StringAssert.Contains("Patrol/Walk → Patrol/Rest", tip);
             StringAssert.Contains("its condition is false", tip);
@@ -465,7 +465,7 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             Apply(graph, npc, 6);
             Assert.AreEqual(BrainGraphMark.Leaf, At(graph, "Patrol/Walk").Mark);
-            Assert.AreEqual(1, Edge(graph, "Fight", "Back").Flash);
+            Assert.AreEqual(1, Edge(graph, "Fight", "Resume").Flash);
         }
 
         [Test]
@@ -869,7 +869,7 @@ namespace Loreman.Dialogues.Tests
         {
             var guard = Load("npc.lorebuild").Graph(0x401);
             var chips = guard.Edges.Where(e => e.Chip).ToList();
-            CollectionAssert.AreEquivalent(new[] { "Any time: PlayerTalks", "Any time: Alarm", "done → Back", "done → Back" }, chips.Select(e => e.Words));
+            CollectionAssert.AreEquivalent(new[] { "Any time: PlayerTalks", "Any time: Alarm", "done → Resume", "done → Resume" }, chips.Select(e => e.Words));
             Assert.IsTrue(guard.AnyState(0).Hidden);
             Assert.IsTrue(guard.Back(0).Hidden);
             foreach (var edge in chips)
@@ -888,7 +888,7 @@ namespace Loreman.Dialogues.Tests
                     if (a != b) Assert.IsFalse(a.ChipRect.Overlaps(b.ChipRect));
 
             var near = Load("npc-stage7.lorebuild").Graph(0x7501);
-            Assert.IsFalse(near.Edges.Any(e => e.Chip), "its only “at any time” arrow is short");
+            Assert.IsFalse(near.Edges.Any(e => e.Chip), "its only “Any time” arrow is short");
             Assert.IsFalse(near.AnyState(0).Hidden);
         }
 
@@ -1315,7 +1315,7 @@ namespace Loreman.Dialogues.Tests
             CollectionAssert.AreEqual(new[]
             {
                 "→ Rest · if go == true [False]", "→ Rest · on Shout [Waiting]",
-                "Inherited: at any time", "→ Fight · on Alarm [Waiting]",
+                "Inherited: Any time", "→ Fight · on Alarm [Waiting]",
                 "Inherited from Patrol", "→ Home · if go == true [False]",
             }, walk.Out);
 
@@ -1326,12 +1326,12 @@ namespace Loreman.Dialogues.Tests
 
             var patrol = InOut(npc, "Patrol");
             CollectionAssert.AreEqual(new[] { "← Home · after success", "Start of the brain" }, patrol.In);
-            CollectionAssert.AreEqual(new[] { "→ Home · if go == true [False]", "Inherited: at any time", "→ Fight · on Alarm [Waiting]" }, patrol.Out);
+            CollectionAssert.AreEqual(new[] { "→ Home · if go == true [False]", "Inherited: Any time", "→ Fight · on Alarm [Waiting]" }, patrol.Out);
 
             var fight = InOut(npc, "Fight");
             Assert.AreEqual("1/1", fight.Counts);
-            CollectionAssert.AreEqual(new[] { "← At any time · on Alarm [Waiting]" }, fight.In);
-            CollectionAssert.AreEqual(new[] { "→ Back · when done" }, fight.Out, "the “any time” arrow into it is not listed again");
+            CollectionAssert.AreEqual(new[] { "← Any time · on Alarm [Waiting]" }, fight.In);
+            CollectionAssert.AreEqual(new[] { "→ Resume · when done" }, fight.Out, "the “Any time” arrow into it is not listed again");
 
             var sections = BrainWhy.Sections(NpcInspector.Snapshot(npc), npc.Program.FindState("Fight"), i => NpcInspector.Transition(npc, i));
             Assert.AreEqual(-1, sections.In[0].Jump);
@@ -1408,7 +1408,7 @@ namespace Loreman.Dialogues.Tests
             foreach (var edge in graph.Edges.Where(e => e.From.Title == "Walk")) Assert.AreEqual(BrainGraphRole.Out, edge.Role);
             Assert.AreEqual(BrainGraphRole.AroundOut, Edge(graph, "Patrol", "Home").Role);
             Assert.AreEqual(BrainGraphRole.AroundIn, Edge(graph, "Home", "Patrol").Role);
-            Assert.AreEqual(BrainGraphRole.None, Edge(graph, "Fight", "Back").Role);
+            Assert.AreEqual(BrainGraphRole.None, Edge(graph, "Fight", "Resume").Role);
             Assert.AreEqual(theme.In, BrainGraphView.ColourOf(Edge(graph, "Rest", "Walk"), theme));
             Assert.AreEqual(theme.Out, BrainGraphView.ColourOf(Edge(graph, "Patrol", "Home"), theme));
 

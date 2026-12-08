@@ -89,7 +89,7 @@ namespace Loreman.Dialogues.Samples.QuestsExample
             GUILayout.BeginArea(new Rect(area.x + 10, area.y + 8, area.width - 20, area.height - 16));
             GUILayout.Label("<b>Loreman — Quests</b>", _label);
             if (_system == null) GUILayout.Label("Loading…", _label);
-            else if (_system.Chains.Count == 0) GUILayout.Label("<color=#ff6b6b>No quests. Is QuestTown.lorebuild synced? Tools → Loreman → Window.</color>", _label);
+            else if (_system.Chains.Count == 0) GUILayout.Label("<color=#ff6b6b>No quests. Is QuestTown.lorebuild synced? Tools → Loreman → Settings.</color>", _label);
             else
             {
                 _scroll = GUILayout.BeginScrollView(_scroll);

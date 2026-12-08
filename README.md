@@ -204,7 +204,7 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 
 | Sample | Shows | Needs |
 |---|---|---|
-| **NPC Basics** | `BrainBuilder`, `NpcWorld`, a minimal `IMovement`; a patrol and an alarm that interrupts it and goes *Back* | nothing (no build, no UI package) |
+| **NPC Basics** | `BrainBuilder`, `NpcWorld`, a minimal `IMovement`; a patrol and an alarm that interrupts it, then *Resume* | nothing (no build, no UI package) |
 | **NPC From Loreman** | NPCs made in Loreman: `NPC Brain`, `NPC Marker`, `Transform Movement`, the generated classes filled in by hand; alarm, talk, sleep at night | its own build, `NpcGuard.lorebuild` |
 | **NPC Talk** | interrupt and return as a conversation: a real `DialoguePlayer` dialogue, `NpcDialogueAdapter`, a quest given by the villager (`StartChain`) and `NpcQuestAdapter`, `StateEntered` | its own build, `NpcTalk.lorebuild` (one dialogue, one quest); the brain is written in code |
 | **NPC Crowd** | 1000 to 2000 NPCs with no GameObject: `NpcBodylessMovement`, `NpcDistanceLod`, the counters of the scheduler, a budget, `Save` / `Load` of the whole crowd, NPC Monitor on a world you tick yourself | nothing |
@@ -212,6 +212,8 @@ In Play Mode it draws again only when a quest system reports a change, so it cos
 A **brain** is a graph of states that decides what an NPC does. This version brings the engine-free core (`Loreman.Npc`, in `Loreman.Dialogues.Core`): brains are **built in code** or **read from a `.lorebuild`**
 (`NpcBuildReader`, below), the NPCs of a build are **imported** into the project and **C# classes are generated** for what the game has to implement ([Importing the NPCs and generating code](#importing-the-npcs-and-generating-code)).
 NPCs are put in a scene with the **`NPC Brain`** component ([NPCs in a scene](#npcs-in-a-scene)); a scheduler ticks far NPCs less often; a world of NPCs can be **saved and loaded into a newer build** of the game ([Saving NPCs](#saving-npcs)). The API may still change.
+
+Loreman and the NPC Monitor use other words than the code: *Group* is a composite, *Remember step* is `Resume()` of a composite, *Any time* is `Any(...)` (a global transition), *Resume* is `BrainBuilder.Back`, *Update rate* is `NpcTickClass`, a *Variant* is an NPC with a base, the *Catalog* holds the declarations.
 
 ```csharp
 using Loreman.Npc;
@@ -228,7 +230,7 @@ var fight  = b.State("Fight").Action(fightType, enemy);
 walk.OnSuccess(rest);
 rest.OnSuccess(walk);
 b.Any(fight).On(attacked).Interrupt().Set(enemy, NpcArg.Field("by")); // from any state, with a way back
-fight.OnFinished(BrainBuilder.Back);
+fight.OnFinished(BrainBuilder.Back);                 // BrainBuilder.Back = Resume
 b.Start(walk);
 BrainProgram guard = b.Build();                       // one for all guards; throws and lists what is wrong
 
@@ -268,14 +270,14 @@ Quests work through `world.UseQuests(journal)`, or with the shared quest system 
 1. The events that wait, one by one: each walks the active path from the root inwards; at every level the global transitions first, then those of the active state, **those that wait for this event and those that wait for none alike**; the first that fits fires and nothing deeper on that path is looked at. Only a transition of the event takes it: after one that waited for none, the event walks again.
 2. A walk for the transitions that wait for no event, unless the walk of the last event has looked at them since anything moved.
 3. The actions of the active states tick (branches of a parallel in their order), except under a level where a transition has just fired: a state ticks from the tick after the one that entered it.
-4. A finished state follows a finish transition (its outcome or named exit, then success / failure, then *any*; within each by priority). When none waits for its result, the level finishes with it and the parent decides; at the root the brain starts again on the next tick (after a failure nothing resumes). When one waits for it but cannot fire (condition, cooldown, limit), the state stays finished and it is tried again.
+4. A finished state follows a finish transition (its outcome or named exit, then success / failure, then *any*; within each by priority). When none waits for its result, the level finishes with it and the parent decides; at the root the brain starts again on the next tick (after a failure no step is remembered). When one waits for it but cannot fire (condition, cooldown, limit), the state stays finished and it is tried again.
 5. At most 8 transitions a tick, counted for the main path and for each parallel branch (entering a parallel again gives no new ones). A transition there is no room for ends the walk at its level; its event and the rest follow in the next tick.
 
 Worth knowing:
 
 - A **higher** priority is checked first; equal ones in the order they were added.
 - A global transition without an event whose condition **still holds while its target is active** keeps the global transitions ranked below it from taking the NPC elsewhere (it would pull it straight back). Not so with `Reenter`, with a condition on a chance or the time in the state, or when its cooldown or limit would not let it fire. A chance in a condition without an event is rolled in every walk, so also once for each event.
-- An **interrupt** (global transitions only) puts the path of its level aside; a transition to `Back` restores it. The handler may move on through local and finish transitions and keep the way back. It is given up when the level is left or finishes, when a global transition of that level that does not interrupt fires, or when a plain transition goes to a state that is put aside there. Four interrupts may wait; a fifth does nothing (said once for a brain).
+- An **interrupt** (global transitions only) puts the path of its level aside; a transition to *Resume* (`BrainBuilder.Back`) restores it. The handler may move on through local and finish transitions and keep the way back. It is given up when the level is left or finishes, when a global transition of that level that does not interrupt fires, or when a plain transition goes to a state that is put aside there. Four interrupts may wait; a fifth does nothing (said once for a brain).
 - An **uninterruptible** state holds back, until it has finished, every local and global transition that would leave or suspend it, its own and those of the levels around; `Force()` goes through. In a parallel only the main branch holds back what leaves the parallel. An event held back this way waits, however long, as long as this is what keeps a transition from taking it: until the action has finished or the state is left. Then it walks again and goes like any event (a `keepFor` counts from sending).
 - `Remove` or `Restart` asked for during a tick of the instance happens when the tick is over; nothing more is entered, resumed or ticked until then, and after a restart the events not heard yet are still there.
 - A condition with a part that cannot be worked out (a quest that is not there, nobody to answer) is **false as a whole**, also under *not*.
@@ -287,7 +289,7 @@ implement (actions, queries, events, markers), the programs (the brains of the N
 for NPCs that differ only in the values of their parameters) and the NPCs that run them. `NpcBuildReader.Read` turns it into the same `BrainProgram`s `BrainBuilder` makes, through the same checks of the core, so
 a program that breaks a rule of it is refused as damaged data (`DialogueFormatException`).
 
-**Sub-brains and heirs need nothing else on this side.** The server puts a sub-brain in where it stands (its parameters worked into the states) and lays the layers of the bases and of the NPC over the brain before it writes the program, so an NPC that is an heir (with states it overrides, disables or adds) is one more program in the file, with the save keys of the base on the states it kept, and the game runs it like any other. An edit of a sub-brain or of a base brain reaches every NPC that has it in the next build. The tests `NpcLayersTests` tick two builds of such a project (`Tests/Fixtures/npc-stage7.lorebuild`, `npc-stage7-edited.lorebuild`) and show the behaviour of each NPC before and after the edit.
+**Sub-brains and variants need nothing else on this side.** The server puts a sub-brain in where it stands (its parameters worked into the states) and lays the layers of the bases and of the NPC over the brain before it writes the program, so a variant (an NPC with states it customizes, disables or adds) is one more program in the file, with the save keys of the base on the states it kept, and the game runs it like any other. An edit of a sub-brain or of a base brain reaches every NPC that has it in the next build. The tests `NpcLayersTests` tick two builds of such a project (`Tests/Fixtures/npc-stage7.lorebuild`, `npc-stage7-edited.lorebuild`) and show the behaviour of each NPC before and after the edit.
 
 ```csharp
 using (var file = LoreBuildFile.Open(path))                                   // Editor: the .lorebuild is read by the editor tools
@@ -308,7 +310,7 @@ using (var file = LoreBuildFile.Open(path))                                   //
 ```
 
 The names, descriptions and lines are keys of `texts/{language}/npc.bin` (`StringTableReader`): `NpcDefinition.Name`, `Description`, `SpeakerName` and the lines that actions are given (`Args.Get(0).AsLine`). The keys of
-the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, `BrainVariable.Key`) are made of the ids of Loreman, so they do not change when something is renamed or an heir overrides a state.
+the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, `BrainVariable.Key`) are made of the ids of Loreman, so they do not change when something is renamed or a variant customizes a state.
 
 ### Importing the NPCs and generating code
 
@@ -318,7 +320,7 @@ the states, transitions and variables (`BrainState.Key`, `BrainTransition.Key`, 
 - one Unity Localization **string table** `LoremanNpc_{project}`: the names, descriptions and lines, a string for each language. A language an NPC is not translated into has none, and the game falls back to the language of the project.
 
 They are remade **only when the code of the NPC part of the build changed** (the hash of `npc.bin` and of all the NPC texts); a build without NPCs takes those of an older build away. A build whose NPC data breaks a rule of the core is refused before anything is written.
-The Loreman Settings window has the section **NPCs in the project**: the NPCs, how many brain programs and declarations there are, the size of the data, and the table *declaration — class — status* below.
+The Loreman Settings window has the section **NPCs in the project**: the NPCs, how many brain programs and Catalog entries there are, the size of the data, and the table *Catalog — Class — Status* below.
 
 **In the game:**
 
@@ -382,7 +384,7 @@ public sealed class SleepAction : SleepActionBase
 A class of yours (`Actions/`, `Queries/`) is **never written again** once it exists, and a class that is somewhere else in the project is not made again. *Tools → Loreman → NPC → Generate code* shows nothing but the Console line; *Apply renames*, *Rebind ids* and *Clean up* ask first.
 
 **A class is missing or out of date.** The game does not crash. When the table is bound (`NpcActionRegistry.Register`, or `npcs.Bind(...)`) a declaration with no class, or with a class made for another shape of it (the signature differs: you synced a newer build and did not generate), is told **once** with an error in the Console; the states that use it fail
-and the NPC goes on, a condition that asks a query without a class is false. The table in the Loreman Settings window shows each declaration, its class and the status (*ready*, *no class*, *out of date*, *found by name*, *class could not be made*, *class without a declaration*) and the report is `NpcBindReport`.
+and the NPC goes on, a condition that asks a query without a class is false. The table in the Loreman Settings window shows each Catalog entry, its class and the status (*ready*, *no class*, *out of date*, *found by name*, *class could not be made*, *class not in Catalog*) and the report is `NpcBindReport`.
 
 **A copy of a Loreman project** gets new ids for everything, so the ids in your code no longer match. What is not found by id is looked for by its **name and shape** (the types of the parameters, the number of outcomes; exactly one must fit), with a warning, and works. A sync does **not** write over the code of another project (it cannot tell a copy from a second project): it says so in the Console, the window shows a note, and `SyncAll` exits with 1. *Rebind ids* (menu, window, `RebindNpcIds`) takes that code over to the new ids and keeps its C# names and your classes (a class that an earlier run made on its own for the new ids, and nobody wrote in, is dropped for it); *Generate code* by hand asks whether it is a copy, or makes a folder of its own for another project.
 
@@ -405,7 +407,7 @@ An NPC of Loreman is an object with an **`NPC Brain`**. The steps, from a build 
 
 | Component | What it does |
 |---|---|
-| `NpcBrain` | The NPC (`NpcReference` with a search box), its **instance id** (made by the editor, kept in the scene so that a saved game finds the NPC again; a copy of the object gets a new one), the **start class**, **parameter overrides** (a value for a parameter of the brain, instead of the one in Loreman), **marker bindings**, the events `OnSpawned` and `OnStateEntered(path)`. `Send("Alarm")` (works from a UnityEvent), `Send(NpcEvent)`, `Send(new AlarmEvent(true))`; `Instance`, `World`, `Definition`, `Spawned`, `Despawned`, `Restored` (it was given a saved state), `LastRestore`, `KeepStateWhenDisabled`, `Attach`, `Detach` for code. It has no `Update` |
+| `NpcBrain` | The NPC (`NpcReference` with a search box), its **instance id** (made by the editor, kept in the scene so that a saved game finds the NPC again; a copy of the object gets a new one), the **update rate** at start, **custom parameters** (*Customize*: a value for a parameter of the brain instead of the one in Loreman; untick to *Revert*), **marker bindings**, the events `OnSpawned` and `OnStateEntered(path)`. `Send("Alarm")` (works from a UnityEvent), `Send(NpcEvent)`, `Send(new AlarmEvent(true))`; `Instance`, `World`, `Definition`, `Spawned`, `Despawned`, `Restored` (it was given a saved state), `LastRestore`, `KeepStateWhenDisabled`, `Attach`, `Detach` for code. It has no `Update` |
 | `NpcMarker` | An object that is a marker of Loreman for every NPC (`NpcMarkerReference`: a list of the markers of the project) |
 | `TransformMovement` | The simplest body (`IMovement`): slides the transform to a marker, an object or a point; switches its `Update` off when it has arrived. For a NavMeshAgent or an animator write another `IMovement`; the brain finds the first one on its object or below it (or give one with `brain.Movement = ...`) |
 | `NpcQuestAdapter` | Passes every change of a quest (`QuestSystemComponent` of the scene, or the shared system) to the NPCs as the built-in event `QuestChanged` (`quest`, `state`) |
@@ -420,7 +422,7 @@ An NPC of Loreman is an object with an **`NPC Brain`**. The steps, from a build 
 
 #### The scheduler
 
-Every instance has a **tick class**; `world.Schedule` sets the rates and the budget.
+Every instance has an **update rate** (`NpcTickClass` in code); `world.Schedule` sets the intervals and the budget.
 
 | Class | Ticked | For |
 |---|---|---|
@@ -429,7 +431,7 @@ Every instance has a **tick class**; `world.Schedule` sets the rates and the bud
 | `Far` | once in 2 seconds (`FarInterval` 2) | far away |
 | `Asleep` | not at all | woken by an **event** sent to it, by a **timer**, or by a change of its class |
 
-- A class is given by `instance.TickClass = ...`, by `NpcBrain` (*Tick Class*: *From NPC* is the class Loreman names, Active when it names none), or by a **policy** of the game: `world.Schedule.LodPolicy = NpcLods.Around(() => player)` (`NpcDistanceLod`: Active within 15, Near within 40, Far farther, with a *hysteresis* of 2 so that an NPC on a border does not flap; set `ActiveRadius`, `NearRadius`, `FarRadius` and `Hysteresis`; a far radius makes the farthest sleep). Your own policy is an `INpcLodPolicy` (`Classify(instance, current)`); it is asked about a few instances in each update, all of them within `LodInterval` (0.5 s).
+- A class is given by `instance.TickClass = ...`, by `NpcBrain` (*Update Rate*: *From NPC* is the one Loreman names, Active when it names none), or by a **policy** of the game: `world.Schedule.LodPolicy = NpcLods.Around(() => player)` (`NpcDistanceLod`: Active within 15, Near within 40, Far farther, with a *hysteresis* of 2 so that an NPC on a border does not flap; set `ActiveRadius`, `NearRadius`, `FarRadius` and `Hysteresis`; a far radius makes the farthest sleep). Your own policy is an `INpcLodPolicy` (`Classify(instance, current)`); it is asked about a few instances in each update, all of them within `LodInterval` (0.5 s).
 - The instances of a class are **spread over its interval**: forty Near NPCs made in one frame do not tick together.
 - An instance that is **Asleep** is not ticked. A timer wakes it: the end of a `Wait`, a condition on the time in the state, the cooldown of a transition that waits, a movement that tells how long it will take (`INpcMovementEstimate`, `NpcBodylessMovement`); your own action says it with `SecondsToWake`. What is not timed (a quest, a query, a chance) is not looked at while it sleeps: tell it with an event. A kept event (`keepFor`) that nothing took is removed in a tick at its expiry, as for an Active NPC, and a walk that spent the 8 transitions of a tick goes on in the next one. The time it did not run reaches the action as one longer `dt`.
 - `Schedule.BudgetMilliseconds` (0: no limit) stops an update when its time is spent: those that did not get their turn go **first** in the next one and get the whole time as `dt` (`world.LastTicked`, `world.LastDeferred`). At least one instance is ticked in every update.
@@ -451,19 +453,19 @@ NpcRestoreReport report = NpcWorlds.LoadFromJson(File.ReadAllText(path), databas
 if (report.HasResets) Debug.Log(report.Summary());                       // what did not fit this build, and why
 ```
 
-A save holds, **for each NPC** (`NpcInstanceSave`): its instance id (`NpcBrain` instance id; `NpcInstance.Id`), the id of the NPC in Loreman, the active states as a list of frames (state **keys**, from the leaf up to the brain, the branches of a parallel, and the states each interrupt put aside), how long each state has been active, what the actions wrote (`NpcAction.Save`), the memory (local and NPC variables, with their types), the counters of fires, the cooldowns that are still running, the places of the composites that resume, the interrupts that wait for their “Back” (up to 4), the events that wait in the queue (with how long they have been there, so the rest of `keepFor` is known), the state of the random generator, the tick class and when the next tick was due. **Shared** memory is kept for the world. All time in it is **relative** (how long ago, how long still), so a world with another clock can load it. Parameters are not saved: they come from the build and from the scene, so a changed default reaches a loaded NPC. The format has a version number (`NpcWorldSave.CurrentVersion`).
+A save holds, **for each NPC** (`NpcInstanceSave`): its instance id (`NpcBrain` instance id; `NpcInstance.Id`), the id of the NPC in Loreman, the active states as a list of frames (state **keys**, from the leaf up to the brain, the branches of a parallel, and the states each interrupt put aside), how long each state has been active, what the actions wrote (`NpcAction.Save`), the memory (local and NPC variables, with their types), the counters of fires, the cooldowns that are still running, the steps that groups remember, the interrupts that wait for their *Resume* (up to 4), the events that wait in the queue (with how long they have been there, so the rest of `keepFor` is known), the state of the random generator, the update rate and when the next tick was due. **Shared** memory is kept for the world. All time in it is **relative** (how long ago, how long still), so a world with another clock can load it. Parameters are not saved: they come from the build and from the scene, so a changed default reaches a loaded NPC. The format has a version number (`NpcWorldSave.CurrentVersion`).
 
 **Who gets a record.** `world.Load` gives each record to the instance that has the same id and the same NPC. A record for an NPC that is **not in the world** is not thrown away: it is kept, told in the report (`Orphaned`, or `NpcRemoved` when you give the `database` and the build does not have the NPC any more), written again by the next `world.Save()` (also a record that was kept because the id is another NPC now), and given to the NPC **when it is spawned** (an `NpcBrain` with that instance id does, when its object starts: `brain.Restored`, `brain.LastRestore`; `world.Restored` is raised for an NPC that lives when a load gives it its record, too). **A load replaces** what an earlier load kept (the records and the shared values that waited): load slot B after slot A and the NPCs of A are not in the world. Calling `NpcWorlds.Load` before a default world exists gives a report (`NoWorld`) and loads nothing: `await NpcWorlds.GetAsync()` first. So a far NPC that has no `GameObject`, or a scene that loads later, loses nothing. `world.DropPending(id)` forgets a record for good. The id of an instance must be the same in the next run: `NpcBrain` keeps it in the scene; for NPCs you spawn in code give `NpcSpawn.Id`.
 
-**A new build.** The keys of states, transitions and variables are made of ids in Loreman, so an edit that keeps an id keeps the save working (also when an NPC overrides a state or goes back to the base: the key is the same). What the build changed is told by the report, one entry for each, with a reason (`NpcRestoreReason`) and a message; the world logs it in a few lines:
+**A new build.** The keys of states, transitions and variables are made of ids in Loreman, so an edit that keeps an id keeps the save working (also when an NPC customizes a state or reverts it: the key is the same). What the build changed is told by the report, one entry for each, with a reason (`NpcRestoreReason`) and a message; the world logs it in a few lines:
 
 | In the new build | When loading |
 |---|---|
 | the NPC is gone | the record is returned as an orphan and written again by the next save |
 | a variable is new / gone / has another type | it starts with its default / its value is dropped / `Int`, `Float` and `Duration` are converted, any other change gives the default |
 | the active leaf is there (also when it was moved inside the brain) | the ancestors are the ones of the **new** graph; the action gets `OnEnter` with `ctx.IsRestore` and then `Load` |
-| the leaf is gone, or disabled for an heir | the nearest state of the saved path that is left, from its start; none: the brain starts from its start |
-| the state was overridden or returned to the base (same key) | the path is restored; if its action is another one, the data is not given and the action starts again (as for a new entry) |
+| the leaf is gone, or disabled for a variant | the nearest state of the saved path that is left, from its start; none: the brain starts from its start |
+| the state was customized or reverted (same key) | the path is restored; if its action is another one, the data is not given and the action starts again (as for a new entry) |
 | the signature of the action changed | the same: no data, the action starts again |
 | a transition was removed | its counter and cooldown are dropped |
 | an interrupt cannot be put back | it is dropped, and all that were pushed after it |
@@ -484,7 +486,7 @@ Open *Tools → Loreman → NPC Monitor* (or **NPC Monitor…** in the Loreman S
 
 **In Play Mode** the window answers four questions about one NPC.
 
-On the left are the NPCs of the world: a search box (name, id, profile), a **Filters** button (profile, tick class, a word of the state the NPC is in) and, per NPC, the state it is in, its tick class and a mark when something is worth a look (*interrupted*, *held*, *failed*, *looping?*). **Selecting an object that has an `NPC Brain`** selects its NPC here (**Follow selection**); **Select in scene** does the reverse. A world with one NPC needs no click.
+On the left are the NPCs of the world: a search box (name, id, profile), a **Filters** button (profile, update rate, a word of the state the NPC is in) and, per NPC, the state it is in, its update rate and a mark when something is worth a look (*interrupted*, *held*, *failed*, *looping?*). **Selecting an object that has an `NPC Brain`** selects its NPC here (**Follow selection**); **Select in scene** does the reverse. A world with one NPC needs no click.
 
 **1. What is it doing right now?** The banner at the top, two lines: the state (*Patrol › Rest*), what runs in it and for how long; below, what an interrupt put aside, what led there and anything that stops it (paused, held by a tool, asleep, reasons not recorded yet). Point at the second line for the sentences.
 
@@ -492,8 +494,8 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 
 - Facts only; **point at a row or a heading** for the whole sentence, the parts of the condition and the flags of the arrow.
 - With nothing picked (*Next*) it lists the arrows of the active states in the order the engine checks them, one row each: a badge, the target and what the badge does not say: *waits Alarm*, *hour >= 22 (now 14)* (of a longer condition only the parts that say no), *3.0 s left*, *Rest can't be interrupted*, *after success*.
-- **Click any state** in the graph (or pick it under *Ask about*): *Not in Sleep* lists the arrows that lead there, those from where the NPC is first, with one short line above them when something else is in the way (*Work is put aside; returns on Back*, *Needs Sleep first*, *No arrow leads to Nowhere*). For a state deep inside another it also lists what comes after. For a state the NPC is in it lists the ways out.
-- **In (N)** and **Out (M)** are at the top while a state is picked, one row per transition: *← Walk · after success*, *← At any time · on Alarm*, *→ Back · when done*, *→ exit Found*. A badge is there only when the arrow is looked at now. **Click** a row to light its arrow in the graph; **›** (or a double click) picks the state at the other end, so you can walk the graph (the NPC is not moved). What is **inherited** stands apart, under its own line and not in the counts: arrows into an enclosing state that begins (or resumes) here, arrows of enclosing states and their *At any time* arrows, and for an exit what goes on once it has ended its level.
+- **Click any state** in the graph (or pick it under *Ask about*): *Not in Sleep* lists the arrows that lead there, those from where the NPC is first, with one short line above them when something else is in the way (*Work is put aside; returns on Resume*, *Needs Sleep first*, *No arrow leads to Nowhere*). For a state deep inside another it also lists what comes after. For a state the NPC is in it lists the ways out.
+- **In (N)** and **Out (M)** are at the top while a state is picked, one row per transition: *← Walk · after success*, *← Any time · on Alarm*, *→ Resume · when done*, *→ exit Found*. A badge is there only when the arrow is looked at now. **Click** a row to light its arrow in the graph; **›** (or a double click) picks the state at the other end, so you can walk the graph (the NPC is not moved). What is **inherited** stands apart, under its own line and not in the counts: arrows into an enclosing state that begins here (or remembers its step), arrows of enclosing states and their *Any time* arrows, and for an exit what goes on once it has ended its level.
 - **Click an arrow** to have that one explained. **Go there** and **Breakpoint** are under the heading.
 
 **3. What happened just before?** The **Recent** strip under the graph (newest first; click one to light up its arrow); the **History** tab has the last 64, the **Events** tab the events that wait (age, `keepFor`, payload) and what became of the last ones.
@@ -504,11 +506,11 @@ On the left are the NPCs of the world: a search box (name, id, profile), a **Fil
 
 **The graph** is the brain **laid out as you drew it in Loreman**.
 
-- A block is a state; a composite, a parallel and a sub-brain are **frames** around their own graphs; a dot with an arrow marks where a level starts; *At any time* holds the arrows checked whatever the state; *Back* is where the end of an interrupt goes.
+- A block is a state; a group, a parallel and a sub-brain are **frames** around their own graphs; a dot with an arrow marks where a level starts; *Any time* holds the arrows checked whatever the state; *Resume* is where the end of an interrupt goes.
 - **Every arrow can be followed:** each has its own point on the block it leaves and the one it reaches, and runs in a lane of its own with straight runs; a small **hop** is where one goes over another. States may stand a little farther apart than in Loreman, to make room (rows, columns and order are kept).
 - **Its words are on it.** **×3** is three transitions from one state to another, drawn as one (the way back is its own arrow). A **letter** stands where there is no room for the words.
 - **Point at a state or an arrow** (or click it) to light up its arrows and dim the rest. While a state is picked, the arrows **into** it are teal and those **out** of it violet (inherited ones fainter), as in the *In* and *Out* of the panel. With nothing picked, **All connections** (closed until you open it) lists every arrow as *From → To · if …*.
-- Where the line of an *At any time* or a *Back* arrow would be long, a **chip** stands at the state instead (*Any time: Alarm* going in, *done → Back* going out); point at the chip or click it to see the line.
+- Where the line of an *Any time* or a *Resume* arrow would be long, a **chip** stands at the state instead (*Any time: Alarm* going in, *done → Resume* going out); point at the chip or click it to see the line.
 - The block the NPC is in is marked **NOW** (every branch of a parallel); what an interrupt put aside is amber and marked **PUT ASIDE**; a red dot is a breakpoint; a white ring what you picked.
 - An arrow has the colour of what it answered last: green taken, light grey waiting for an event, orange condition false, red blocked, blue ready or holding, dim not checked. One just taken flashes. **Hover** any arrow for the reason.
 - **Focus** (on by default) dims what cannot happen now and writes the words of those arrows only that can. The farther you zoom out, the less is written; far out a tag still says where the NPC is.
@@ -580,9 +582,9 @@ Only the dialogues the game plays are loaded, and a clip is loaded when its line
 - **UI Toolkit Dialogue UI** — the same screen in UI Toolkit: structure in UXML, look in USS.
 - **Inventory** (needs `com.unity.ugui`) — a ready inventory screen with the items of the demo build: slots with pictures, details, moving, adding, sorting, saving, language.
 - **Quests** — a walker goes through a town and moves two quest chains on through zones, with an interaction, a timer, a quest log and saving; it needs no input and no UI package. It brings a demo build of its own, `QuestTown.lorebuild`.
-- **NPC Basics** — the smallest NPC brain: a cube patrols between two points, rests, and reacts to an *Alarm* event by running to a spot and going back (the core only: `BrainBuilder`, `NpcWorld`, a minimal `IMovement`). It needs no build; its tests are inside the sample.
+- **NPC Basics** — the smallest NPC brain: a cube patrols between two points, rests, and reacts to an *Alarm* event by running to a spot, then *Resume* (the core only: `BrainBuilder`, `NpcWorld`, a minimal `IMovement`). It needs no build; its tests are inside the sample.
 - **NPC From Loreman** — NPCs made in Loreman, in a scene: `NPC Brain`, `NPC Marker` and `Transform Movement` components, a guard that patrols, is interrupted by an alarm and a talk and goes back, and sleeps at night. It brings a demo build of its own, `NpcGuard.lorebuild`, and the classes of the game written by hand.
-- **NPC Talk** — a villager patrols; the player walks up and presses *Talk*: the patrol is put aside (an interrupt with *Back*), a real dialogue of the sample's build is played, `NpcDialogueAdapter` tells the brain that it is over, the villager gives a quest (`NpcQuestAdapter` tells him when it is done) and goes back to exactly where he was. The brain is written in code; it brings a demo build of its own, `NpcTalk.lorebuild`, and its tests are inside the sample.
+- **NPC Talk** — a villager patrols; the player walks up and presses *Talk*: the patrol is put aside (an interrupt that ends in *Resume*), a real dialogue of the sample's build is played, `NpcDialogueAdapter` tells the brain that it is over, the villager gives a quest (`NpcQuestAdapter` tells him when it is done) and goes back to exactly where he was. The brain is written in code; it brings a demo build of its own, `NpcTalk.lorebuild`, and its tests are inside the sample.
 - **NPC Crowd** — a thousand NPCs with no GameObjects, ticked by the scheduler (the distance policy, a budget), with the counters of the scheduler on the screen and **Save** / **Load** of the whole crowd; the numbers measured for 500 and 1000 NPCs are in its README. It needs no build; its tests are inside the sample.
 - **Timeline Dialogue** (needs `com.unity.timeline`) — a dialogue clip on a timeline: the hero walks up, the timeline waits while the guard talks, then the gate opens.
 
