@@ -177,7 +177,12 @@ namespace Loreman.Dialogues.Editor
         private VisualElement _interruptRows;
         private VisualElement _statePanel;
         private Label _stateTitle;
+        private Label _stateStatus;
+        private Label _stateKind;
+        private VisualElement _stateReason;
         private Label _stateSummary;
+        private Foldout _inheritedFold;
+        private VisualElement _inheritedRows;
         private Button _graphBreakpoint;
         private Button _graphEnter;
         private VisualElement _stateRows;
@@ -889,6 +894,9 @@ namespace Loreman.Dialogues.Editor
             Key(theme.LeafLine, "NOW: what the NPC does (blue frames around it)");
             Key(theme.AsideLine, "Put aside by an interrupt: waits for Resume");
             Key(BrainGraphView.BreakpointColour, "Breakpoint");
+            Head("Arrows: which way");
+            Line("● where it leaves, ▶ where it arrives; › along a long line point the way. A lit arrow's › move towards its head.");
+            Line("“end: success”: when the state ends with success (“end”: however it ends). “on Alarm”: an event. “if …”: a condition.");
             Head("Arrows: what they answered last");
             Color Of(Color c) => c * theme.VerdictShade + new Color(0, 0, 0, 1 - theme.VerdictShade);
             Key(Of(BrainMonitorLook.Taken), "taken");
@@ -904,7 +912,7 @@ namespace Loreman.Dialogues.Editor
             Line("The words of an arrow are on its own line. “×3”: three transitions from one state to another, drawn as one. A letter: no room for the words; hover it, or look it up under In / Out of its state, or All connections.");
             Line("A small hop is where one line goes over another: they are not joined.");
             Head("Info");
-            Line("Arrows are listed in the order they are checked: the first ready one wins (one that waits for a state to finish: when it does). Point at a row for the whole reason.");
+            Line("Nothing picked: what can happen next, in the order it is checked; the first ready one wins. A picked state: what it is, its own In and Out, and when the NPC is not there, why in one line (point at it for more). Arrows it inherits from the states around it are folded under “Also”.");
             Head("Mouse");
             Line("Drag moves, wheel zooms. Click a state or an arrow to ask why. Right click a state: breakpoint, go there. Point at a state or an arrow to light up its arrows and dim the rest.");
             Head("Keys");
@@ -1098,7 +1106,40 @@ namespace Loreman.Dialogues.Editor
             page.Add(_whyNext);
 
             _statePanel = Box("state-panel");
-            // what leads in and out comes first, and is never folded away
+            // the head: what the state is and whether the NPC is there; under it what it does, with the small buttons of what can be done with it
+            var head = Row("bm-state-head");
+            head.name = "state-head";
+            _stateTitle = Text("state-title", "bm-why-title");
+            head.Add(_stateTitle);
+            _stateStatus = Text("state-status", "bm-badge");
+            head.Add(_stateStatus);
+            _statePanel.Add(head);
+            var sub = Row("bm-state-sub");
+            sub.name = "state-sub";
+            _stateKind = Text("state-kind", "bm-small", "bm-dim", "bm-state-kind");
+            sub.Add(_stateKind);
+            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Go there", tooltip = "Leaves what the NPC is doing and enters this state." };
+            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Breakpoint" };
+            var close = new Button(() =>
+            {
+                _marked = -1;
+                _model.SelectState(-1);
+            }) { name = "graph-close", text = "×", tooltip = "Esc. Back to what can happen next." };
+            foreach (var button in new[] { _graphEnter, _graphBreakpoint, close })
+            {
+                button.AddToClassList("bm-mini");
+                sub.Add(button);
+            }
+            _statePanel.Add(sub);
+            // only while the NPC is not there: the one thing that stands in the way
+            _stateReason = Row("bm-state-reason");
+            _stateReason.name = "state-reason";
+            _stateSummary = Text("state-summary", "bm-wrap");
+            _stateSummary.style.flexShrink = 1;
+            _stateReason.Add(_stateSummary);
+            _statePanel.Add(_stateReason);
+
+            // what leads in and out, its own arrows only, never folded away
             _stateLinks = Box("state-links", "bm-state-links");
             var theme = BrainGraphTheme.Current;
             _inTitle = LinkHead("links-in", theme.In, "Arrows that lead into the state. The same colour in the graph.");
@@ -1108,23 +1149,18 @@ namespace Loreman.Dialogues.Editor
             _outRows = Box("links-out-rows");
             _stateLinks.Add(_outRows);
             _statePanel.Add(_stateLinks);
-            _stateTitle = Text("state-title", "bm-why-title");
-            _statePanel.Add(_stateTitle);
-            _stateSummary = Text("state-summary", "bm-summary");
-            _statePanel.Add(_stateSummary);
-            var buttons = Row("bm-actions");
-            buttons.style.marginBottom = 3;
-            _graphEnter = new Button(() => _model.EnterState(_model.SelectedState)) { name = "graph-enter", text = "Go there", tooltip = "Leaves what the NPC is doing and enters this state." };
-            _graphBreakpoint = new Button(() => _model.ToggleBreakpoint(_breakpointOnly.value)) { name = "graph-breakpoint", text = "Breakpoint" };
-            var close = new Button(() =>
+            // what the states around it give it too: one line, folded
+            _inheritedRows = Box("inherited-rows");
+            _inheritedFold = Section("inherited", _inheritedRows);
+            _inheritedFold.tooltip = "Arrows of the states around it that apply here too: “Any time” arrows, the arrows of the groups it is in, and those into a group that begins here.";
+            _inheritedFold.style.marginTop = 2;
+            _inheritedFold.RegisterValueChangedCallback(e =>
             {
-                _marked = -1;
-                _model.SelectState(-1);
-            }) { name = "graph-close", text = "Back", tooltip = "Esc. Back to what can happen next." };
-            buttons.Add(_graphEnter);
-            buttons.Add(_graphBreakpoint);
-            buttons.Add(close);
-            _statePanel.Add(buttons);
+                if (e.target == _inheritedFold) Refresh();
+            });
+            _statePanel.Add(_inheritedFold);
+
+            // a picked arrow
             _stateRows = Box("state-rows");
             _statePanel.Add(_stateRows);
             _linkRows = Box("connection-rows");
@@ -1517,35 +1553,46 @@ namespace Loreman.Dialogues.Editor
             Display(_statePanel, picked);
             if (picked)
             {
-                var report = ReportOfPicked(snap);
-                _stateTitle.text = report.Title;
-                var node = _graph?.Node(state);
-                var info = string.Empty;
-                if (state > 0 && state < snap.Program.StateCount)
-                {
-                    var path = BrainWords.Path(snap.Program.State(state).Path);
-                    var does = snap.Program.State(state).Action != null ? BrainWords.Action(snap.Program, state, _model.Names) : snap.Program.State(state).Kind.ToString().ToLowerInvariant();
-                    var frame = snap.FindFrame(state);
-                    var live = frame != null ? "active for " + BrainMonitorLook.Seconds(frame.TimeInState) : node != null && node.Mark == BrainGraphMark.Suspended ? "put aside" : "not active";
-                    info = path + "  ·  " + does + "  ·  " + live;
-                }
-                // what the state is and does is not the question here: it waits in the tooltip of the heading
-                _stateTitle.tooltip = string.Join("\n", new[] { info, report.Detail }.Where(s => s.Length > 0));
-                ShowLine(_stateSummary, report);
-                var isState = state > 0;
+                var isState = state > 0 && state < snap.Program.StateCount;
+                var arrow = _model.SelectedTransition >= 0;
                 Display(_graphEnter, isState);
                 Display(_graphBreakpoint, isState);
                 var stops = isState && _model.HasBreakpoint(state);
                 _graphBreakpoint.text = stops ? "● Breakpoint" : "Breakpoint";
                 _graphBreakpoint.tooltip = stops ? "Remove the breakpoint." : "Set a breakpoint: pause the NPCs the moment this state is entered.";
                 _graphBreakpoint.EnableInClassList("bm-on", stops);
-                Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
+                Display(_stateKind, !arrow && isState);
+                Display(_stateLinks, !arrow && isState);
                 var graph = _graph != null && ReferenceEquals(_graph.Program, snap.Program) ? _graph : null;
-                var arrows = _model.SelectedTransition >= 0 ? graph?.EdgeOf(_model.SelectedTransition)?.Link.Edges : null;
-                ShowConnections(_linksFold, _linkRows, "Drawn as this line", arrows);
-                var own = _model.SelectedTransition < 0 && state > 0 && state < snap.Program.StateCount;
-                Display(_stateLinks, own);
-                if (own) ShowStateLinks(snap, state);
+                if (arrow)
+                {
+                    // an arrow: what it answers, and what else is drawn as its line
+                    var report = ReportOfPicked(snap);
+                    _stateTitle.text = report.Title;
+                    _stateTitle.tooltip = report.Detail;
+                    Display(_stateStatus, false);
+                    Display(_stateReason, false);
+                    Display(_inheritedFold, false);
+                    Display(_stateRows, true);
+                    Fill(_stateRows, report.Rows, MakeWhyRow, BindWhyRow);
+                    ShowConnections(_linksFold, _linkRows, "Drawn as this line", graph?.EdgeOf(_model.SelectedTransition)?.Link.Edges);
+                    return;
+                }
+                Display(_stateRows, false);
+                Display(_linksFold, false);
+                var instance = _model.Selected;
+                var stateHead = BrainWhy.Head(snap, state, i => NpcInspector.Transition(instance, i, _model.Names), _model.Names);
+                _stateTitle.text = stateHead.Title;
+                _stateTitle.tooltip = snap.Program.State(state).Path;
+                _stateStatus.text = stateHead.Status;
+                SetTone(_stateStatus, stateHead.Tone);
+                Display(_stateStatus, stateHead.Status.Length > 0);
+                _stateKind.text = stateHead.Kind;
+                _stateKind.tooltip = stateHead.KindDetail;
+                _stateSummary.text = stateHead.Reason;
+                _stateReason.tooltip = stateHead.ReasonDetail;
+                Display(_stateReason, stateHead.Reason.Length > 0);
+                ShowStateLinks(snap, state);
                 return;
             }
 
@@ -1581,6 +1628,10 @@ namespace Loreman.Dialogues.Editor
             _outTitle.text = "Out (" + sections.OutCount + ")";
             Fill(_inRows, Listed(sections.In), MakeLinkRow, BindLinkRow);
             Fill(_outRows, Listed(sections.Out), MakeLinkRow, BindLinkRow);
+            Display(_inheritedFold, sections.InheritedCount > 0);
+            _inheritedFold.text = "Also: " + sections.InheritedCount + " inherited";
+            // made only when unfolded
+            Fill(_inheritedRows, _inheritedFold.value ? Listed(sections.Inherited) : new List<BrainLinkRow>(), MakeLinkRow, BindLinkRow);
         }
 
         private static IReadOnlyList<BrainLinkRow> Listed(List<BrainLinkRow> rows)

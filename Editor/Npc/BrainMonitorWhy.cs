@@ -93,7 +93,7 @@ namespace Loreman.Dialogues.Editor
         /// <summary>“← Walk”, “→ Back”.</summary>
         public string Title = string.Empty;
 
-        /// <summary>“after success”, “on Alarm”.</summary>
+        /// <summary>“end: success”, “on Alarm”.</summary>
         public string Trigger = string.Empty;
 
         /// <summary>The word of the badge; empty when the arrow is not looked at now, which needs none.</summary>
@@ -120,6 +120,38 @@ namespace Loreman.Dialogues.Editor
         public int OutCount;
         public readonly List<BrainLinkRow> In = new List<BrainLinkRow>();
         public readonly List<BrainLinkRow> Out = new List<BrainLinkRow>();
+
+        /// <summary>The arrows of the states around it that apply to it too, under the lines that say why, into it first; folded away under “Also: N inherited”.</summary>
+        public readonly List<BrainLinkRow> Inherited = new List<BrainLinkRow>();
+
+        /// <summary>How many arrows <see cref="Inherited"/> has (its lines not counted).</summary>
+        public int InheritedCount;
+    }
+
+    /// <summary>The head of a picked state in Info: what it is, whether the NPC is there, and when it is not, the one main reason.</summary>
+    internal sealed class BrainStateHead
+    {
+        /// <summary>“Work › Carry home”.</summary>
+        public string Title = string.Empty;
+
+        /// <summary>“Action · Probe”, “Group”, “Sub-brain”, “Exit · success”.</summary>
+        public string Kind = string.Empty;
+
+        /// <summary>The arguments of the action, a line each: for the tooltip.</summary>
+        public string KindDetail = string.Empty;
+
+        /// <summary>“Now · 1.0 s”, “Put aside”, “Ended”; empty when the NPC is not there.</summary>
+        public string Status = string.Empty;
+
+        public BrainTone Tone = BrainTone.Idle;
+
+        /// <summary>Why the NPC is not there, in one short line; empty while it is.</summary>
+        public string Reason = string.Empty;
+
+        /// <summary>The whole of it, for the tooltip of the line.</summary>
+        public string ReasonDetail = string.Empty;
+
+        public override string ToString() => Title + " | " + Kind + (Status.Length > 0 ? " | " + Status : string.Empty) + (Reason.Length > 0 ? " | " + Reason : string.Empty);
     }
 
     /// <summary>
@@ -144,23 +176,31 @@ namespace Loreman.Dialogues.Editor
             };
         }
 
-        /// <summary>What the arrow waits for, short: “on Alarm”, “after success”, “if hour >= 22”.</summary>
+        /// <summary>What the arrow waits for, short: “on Alarm”, “end: success” (the state has ended, and how; “end”: any way), “if hour >= 22”. As Loreman says it.</summary>
         public static string When(NpcTransitionInfo t)
         {
             var parts = new List<string>(2);
             if (t.EventName.Length > 0) parts.Add("on " + t.EventName);
             else if (t.FinishOn.Length > 0)
             {
-                switch (t.FinishOn)
-                {
-                    case "Success": parts.Add("after success"); break;
-                    case "Failure": parts.Add("after failure"); break;
-                    case "any result": parts.Add("when done"); break;
-                    default: parts.Add("after " + t.FinishOn); break;
-                }
+                parts.Add(End(t.FinishOn));
             }
             if (t.Condition.Length > 0) parts.Add("if " + BrainWords.Compact(Bare(t.Condition)));
             return parts.Count == 0 ? "right away" : string.Join(", ", parts);
+        }
+
+        /// <summary>How a state ended, as an arrow waits for it: “end: success”, “end: Found”; “end” for any way. <paramref name="finishOn"/> is <see cref="NpcTransitionInfo.FinishOn"/>.</summary>
+        public static string End(string finishOn)
+        {
+            switch (finishOn)
+            {
+                case "Success": return "end: success";
+                case "Failure": return "end: failure";
+                case "any result": return "end";
+            }
+            foreach (var lead in new[] { "outcome ", "exit " })
+                if (finishOn.StartsWith(lead, StringComparison.Ordinal)) return "end: " + finishOn.Substring(lead.Length);
+            return "end: " + finishOn;
         }
 
         // “(a AND b)” without the outer brackets
@@ -428,23 +468,26 @@ namespace Loreman.Dialogues.Editor
         {
             var links = BrainStateLinks.Of(snap.Program, state);
             var sections = new BrainLinkSections { InCount = links.In.Count, OutCount = links.Out.Count };
-            Side(sections.In, snap, links.In, links.InAround, true, infoOf);
-            Side(sections.Out, snap, links.Out, links.OutAround, false, infoOf);
+            Side(sections, sections.In, snap, links.In, links.InAround, true, infoOf);
+            Side(sections, sections.Out, snap, links.Out, links.OutAround, false, infoOf);
             return sections;
         }
 
-        private static void Side(List<BrainLinkRow> into, NpcSnapshot snap, List<BrainStateArrow> own, List<BrainStateGroup> around, bool incoming, Func<int, NpcTransitionInfo> infoOf)
+        // what is about the state itself (its own arrows, where it starts, what an exit ends) is listed; what it inherits from around it goes apart
+        private static void Side(BrainLinkSections sections, List<BrainLinkRow> into, NpcSnapshot snap, List<BrainStateArrow> own, List<BrainStateGroup> around, bool incoming, Func<int, NpcTransitionInfo> infoOf)
         {
             if (own.Count == 0) into.Add(new BrainLinkRow { Heading = Nothing });
             foreach (var arrow in own) into.Add(LinkRow(snap, arrow, incoming, infoOf));
             foreach (var group in around)
             {
-                into.Add(new BrainLinkRow { Heading = group.Label, Detail = group.Detail, Inherited = true });
+                var list = group.Inherited ? sections.Inherited : into;
+                list.Add(new BrainLinkRow { Heading = group.Inherited ? (incoming ? "In · " : "Out · ") + group.Label : group.Label, Detail = group.Detail, Inherited = true });
                 foreach (var arrow in group.Arrows)
                 {
                     var row = LinkRow(snap, arrow, incoming, infoOf);
                     row.Inherited = true;
-                    into.Add(row);
+                    list.Add(row);
+                    if (group.Inherited) sections.InheritedCount++;
                 }
             }
         }
@@ -497,7 +540,7 @@ namespace Loreman.Dialogues.Editor
                 }
                 else
                 {
-                    report.Summary = snap.Leaves.Count == 1 && snap.Leaves[0].Parent == snap.Root ? "No arrows: when done, the brain starts again" : "No arrows: when done, the level around ends";
+                    report.Summary = snap.Leaves.Count == 1 && snap.Leaves[0].Parent == snap.Root ? "No arrows: when it ends, the brain starts again" : "No arrows: when it ends, the level around ends";
                     report.Detail = "No arrow leaves what it is doing. When it finishes, what is around it ends with the same result (at the top the brain starts again).";
                 }
             }
@@ -720,6 +763,78 @@ namespace Loreman.Dialogues.Editor
                 else report.Header("Then in " + Name(program, chain[j - 1]) + (into.Count == 0 ? ": no arrow to " + name : string.Empty), "Once inside " + Name(program, chain[j - 1]) + " it still has to reach " + name + ".");
                 foreach (var i in into) report.Rows.Add(Arrow(snap, infoOf(i)));
             }
+        }
+
+        /// <summary>What a picked state is and whether the NPC is there; when it is not, the main reason in one line (the rest in its tooltip). Nothing about other states.</summary>
+        public static BrainStateHead Head(NpcSnapshot snap, int state, Func<int, NpcTransitionInfo> infoOf, NpcNameResolver names = null)
+        {
+            var program = snap.Program;
+            var head = new BrainStateHead();
+            if (state <= 0 || state >= program.StateCount) return head;
+            var s = program.State(state);
+            head.Title = Name(program, state);
+            head.Kind = KindOf(program, state, names);
+            head.KindDetail = s.Action != null ? BrainWords.Arguments(program, state, names) : string.Empty;
+
+            var report = Target(snap, state, infoOf);
+            var frame = snap.FindFrame(state);
+            if (frame != null && !(frame.IsBranch && Ended(frame)))
+            {
+                head.Status = "Now · " + BrainMonitorLook.Seconds(frame.TimeInState);
+                head.Tone = BrainTone.Ready;
+                return head;
+            }
+            if (frame != null)
+            {
+                head.Status = "Ended";
+                head.Reason = report.Summary;
+                head.ReasonDetail = report.Detail;
+                return head;
+            }
+            if (PutAside(snap, state) != null)
+            {
+                head.Status = "Put aside";
+                head.Tone = BrainTone.Waiting;
+                head.Reason = report.Summary;
+                head.ReasonDetail = report.Detail;
+                return head;
+            }
+            var first = report.Rows.FirstOrDefault(r => !r.IsHeader);
+            head.Reason = report.Summary.Length > 0 ? report.Summary : first != null ? first.Title + ": " + Phrase(first) : "No way there from where it is";
+            var lines = new List<string>();
+            if (report.Detail.Length > 0) lines.Add(report.Detail);
+            foreach (var row in report.Rows) lines.Add(row.IsHeader ? row.Title : "• " + row.Title + ": " + Phrase(row));
+            if (first != null && report.Summary.Length == 0 && first.Detail.Length > 0) lines.Add("\n" + first.Detail);
+            head.ReasonDetail = string.Join("\n", lines);
+            return head;
+        }
+
+        // what an answer says, in a few words after the arrow
+        private static string Phrase(BrainWhyRow row)
+        {
+            switch (row.Tone)
+            {
+                case BrainTone.False: return row.Fact.Length > 0 ? row.Fact : "condition false";
+                case BrainTone.Waiting: return row.Fact.StartsWith("waits", StringComparison.Ordinal) || row.Fact.Contains("never ends") ? row.Fact : row.Fact.Length > 0 ? "waits for " + row.Fact : "waiting";
+                default: return row.Word.ToLowerInvariant() + (row.Fact.Length > 0 ? ", " + row.Fact : string.Empty);
+            }
+        }
+
+        /// <summary>“Action · Probe “The lost ring””, “Group”, “Waits (no action)”, “Exit · failure”; “ · uninterruptible” after it when it is.</summary>
+        public static string KindOf(BrainProgram program, int state, NpcNameResolver names = null)
+        {
+            var s = program.State(state);
+            string kind;
+            switch (s.Kind)
+            {
+                case NpcStateKind.Composite: kind = "Group"; break;
+                case NpcStateKind.Parallel: kind = "Parallel"; break;
+                case NpcStateKind.SubBrain: kind = "Sub-brain"; break;
+                case NpcStateKind.Exit: kind = "Exit · " + (s.ExitIndex >= 0 ? "named" : s.ExitStatus == NpcStatus.Failure ? "failure" : "success"); break;
+                default: kind = s.Action != null ? "Action · " + BrainWords.Action(program, state, names) : "Waits (no action)"; break;
+            }
+            if ((s.Flags & NpcStateFlags.Uninterruptible) != 0) kind += " · uninterruptible";
+            return kind;
         }
 
         /// <summary>The answer for an arrow the person picked (in the graph, in a list or in the history).</summary>

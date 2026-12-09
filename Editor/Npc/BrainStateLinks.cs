@@ -28,6 +28,10 @@ namespace Loreman.Dialogues.Editor
     {
         public string Label = string.Empty;
         public string Detail = string.Empty;
+
+        /// <summary>Arrows of the states around it (or into them), which apply to this one too: not about this state itself, so they are shown apart, folded away.</summary>
+        public bool Inherited;
+
         public readonly List<BrainStateArrow> Arrows = new List<BrainStateArrow>();
     }
 
@@ -81,7 +85,7 @@ namespace Loreman.Dialogues.Editor
                 else break;
                 var group = new BrainStateGroup
                 {
-                    Label = "Inherited: into " + Name(program, around.Index) + " (" + how + ")",
+                    Label = "Into " + Name(program, around.Index) + " (" + how + ")", Inherited = true,
                     Detail = "These lead into " + Name(program, around.Index) + ", around this state, which " + how + ".",
                 };
                 for (var i = 0; i < program.TransitionCount; i++)
@@ -104,7 +108,7 @@ namespace Loreman.Dialogues.Editor
             {
                 var any = new BrainStateGroup
                 {
-                    Label = "Inherited: Any time" + (level == 0 ? string.Empty : " in " + Name(program, level)),
+                    Label = "Any time" + (level == 0 ? string.Empty : " in " + Name(program, level)), Inherited = true,
                     Detail = "“Any time” arrows of " + (level == 0 ? "the brain" : Name(program, level)) + ": checked while the NPC is in this state too.",
                 };
                 for (var i = 0; i < program.TransitionCount; i++)
@@ -118,7 +122,7 @@ namespace Loreman.Dialogues.Editor
 
                 var of = new BrainStateGroup
                 {
-                    Label = "Inherited from " + Name(program, child),
+                    Label = "From " + Name(program, child), Inherited = true,
                     Detail = "Arrows of " + Name(program, child) + ", around this state: they leave this state with it.",
                 };
                 for (var i = 0; i < program.TransitionCount; i++)

@@ -42,7 +42,10 @@ namespace Loreman.Dialogues.Editor
             In = new Color32(0x00, 0x75, 0x69, 0xff), Out = new Color32(0x7b, 0x2c, 0xc4, 0xff),
         };
 
-        public static BrainGraphTheme Current => EditorGUIUtility.isProSkin ? Dark : Light;
+        /// <summary>The skin the graph is drawn for; a picture of the other one can be made by setting it (null: that of the editor).</summary>
+        internal static BrainGraphTheme Forced;
+
+        public static BrainGraphTheme Current => Forced ?? (EditorGUIUtility.isProSkin ? Dark : Light);
     }
 
     /// <summary>
@@ -65,6 +68,13 @@ namespace Loreman.Dialogues.Editor
         // below this the blocks are too small to read: what the NPC does is named by a tag over the view
         private const float TagZoom = 0.48f;
 
+        // the way of an arrow, seen on screen: a dot where it leaves, a head where it arrives, and small chevrons this far apart along a long line (in pixels of the screen)
+        internal const float ChevronSpacing = 120;
+
+        // how fast the chevrons of a lit arrow move towards its head, in pixels of the screen a second, and for how long after something is picked
+        private const float FlowSpeed = 40;
+        private const double FlowAfterPick = 4;
+
         internal static readonly Color BreakpointColour = new Color32(0xf2, 0x45, 0x45, 0xff);
 
         private readonly BrainGraphTheme _theme = BrainGraphTheme.Current;
@@ -82,6 +92,9 @@ namespace Loreman.Dialogues.Editor
         private Vector2 _pan;
         private float _zoom = 1;
         private float _strokeZoom = 1;
+        private float _markZoom = 1;
+        private IVisualElementScheduledItem _flow;
+        private double _flowUntil;
         private BrainGraphDetail _detail;
         private bool _dimming;
         private bool _focus = true;
@@ -279,6 +292,25 @@ namespace Loreman.Dialogues.Editor
             DimNodes();
             Repaint();
             if (show) ShowLabels();
+            Flow();
+        }
+
+        /// <summary>The chevrons of the lit arrows move from where they leave to where they arrive: while the pointer is at something, and for a moment after something is picked.</summary>
+        internal bool Flowing => _lit.Count > 0 && (_hover != null || _hoverNode != null || Clock() < _flowUntil);
+
+        private void Flow()
+        {
+            if (_lit.Count == 0) return;
+            if (_hover == null && _hoverNode == null) _flowUntil = Clock() + FlowAfterPick;
+            if (_flow == null)
+                _flow = schedule.Execute(() =>
+                {
+                    var on = Model != null && Flowing;
+                    foreach (var chunk in _chunks)
+                        if (chunk.Front) chunk.MarkDirtyRepaint();
+                    if (!on) _flow.Pause(); // painted once more, at rest
+                }).Every(40);
+            else _flow.Resume();
         }
 
         /// <summary>The whole line of an arrow with a chip is drawn: it is picked, or pointed at.</summary>
@@ -690,9 +722,12 @@ namespace Loreman.Dialogues.Editor
             }
             // arrows stay visible when zoomed far out: they are drawn thicker then
             var strokes = _zoom >= 0.75f ? 1f : _zoom >= 0.4f ? 0.5f : _zoom >= 0.2f ? 0.25f : 0.12f;
-            if (!Mathf.Approximately(strokes, _strokeZoom))
+            // the heads, dots and chevrons keep about their size on screen: they are drawn again when the zoom has changed by a step
+            var marks = Mathf.Pow(1.2f, Mathf.Round(Mathf.Log(_zoom, 1.2f)));
+            if (!Mathf.Approximately(strokes, _strokeZoom) || !Mathf.Approximately(marks, _markZoom))
             {
                 _strokeZoom = strokes;
+                _markZoom = marks;
                 foreach (var chunk in _chunks) chunk.MarkDirtyRepaint();
             }
             ShowLabels();
@@ -803,6 +838,68 @@ namespace Loreman.Dialogues.Editor
             for (var i = 0; i < said; i++) text.Append("\n\n").Append(i + 1).Append(". ").Append(Describe(link.Edges[i]));
             if (said < link.Edges.Count) text.Append("\n\n… and ").Append(link.Edges.Count - said).Append(" more: click the line for the list.");
             return text.ToString();
+        }
+
+        /// <summary>The sizes of what shows the way of an arrow, in units of the canvas, for a zoom: about the same on screen whatever the zoom, within bounds.</summary>
+        internal readonly struct ArrowMarks
+        {
+            public readonly float Head;
+            public readonly float HalfWidth;
+            public readonly float Dot;
+            public readonly float Chevron;
+            public readonly float Spacing;
+            public readonly float Zoom;
+
+            private ArrowMarks(float zoom, float width)
+            {
+                Zoom = zoom;
+                // a head at least ~13 pixels long on screen; no wider than the step between two ports, so heads side by side stay apart
+                Head = Mathf.Clamp(15 / zoom, 16, 44);
+                HalfWidth = Mathf.Min(Head * 0.46f, 8.4f);
+                Dot = Mathf.Clamp(4f / zoom, Mathf.Max(4f, width * 1.2f), 8);
+                Chevron = Mathf.Clamp(5.5f / zoom, 5.5f, 16);
+                Spacing = ChevronSpacing / zoom;
+            }
+
+            public static ArrowMarks At(float zoom, float width) => new ArrowMarks(Mathf.Max(zoom, 0.04f), width);
+        }
+
+        /// <summary>Where the chevrons of a line go: a step of <see cref="ArrowMarks.Spacing"/> apart, on its straight pieces only, clear of its ends and of its words. A phase of 0 or more moves them along (else they sit in the middle of the room there is).</summary>
+        internal static List<(Vector2 At, Vector2 Direction)> ChevronsOf(Vector2[] line, ArrowMarks marks, Rect words, float phase) => ChevronsOf(line, marks, words, phase, new List<(Vector2, Vector2)>());
+
+        private static List<(Vector2 At, Vector2 Direction)> ChevronsOf(Vector2[] line, ArrowMarks marks, Rect words, float phase, List<(Vector2 At, Vector2 Direction)> found)
+        {
+            found.Clear();
+            var total = 0f;
+            for (var i = 1; i < line.Length; i++) total += (line[i] - line[i - 1]).magnitude;
+            // not crowding the dot or the head: a chevron right behind a head would read as a second one
+            var from = marks.Dot * 2 + 34 / marks.Zoom;
+            var to = total - marks.Head - 44 / marks.Zoom;
+            if (to < from) return found;
+            var first = phase >= 0 ? from + phase % marks.Spacing : from + (to - from) % marks.Spacing * 0.5f;
+            var clear = words.width > 0 ? new Rect(words.x - marks.Chevron * 1.5f, words.y - marks.Chevron, words.width + marks.Chevron * 3, words.height + marks.Chevron * 2) : Rect.zero;
+            var segment = 1;
+            var start = 0f;
+            for (var d = first; d <= to; d += marks.Spacing)
+            {
+                // the piece the distance falls on
+                while (segment < line.Length && start + (line[segment] - line[segment - 1]).magnitude < d)
+                {
+                    start += (line[segment] - line[segment - 1]).magnitude;
+                    segment++;
+                }
+                if (segment >= line.Length) break;
+                var a = line[segment - 1];
+                var b = line[segment];
+                var length = (b - a).magnitude;
+                var along = d - start;
+                // not on a corner or a hop: those are made of short pieces
+                if (along < marks.Chevron * 1.2f || length - along < marks.Chevron * 1.2f) continue;
+                var at = a + (b - a) * (along / length);
+                if (clear.width > 0 && clear.Contains(at)) continue;
+                found.Add((at, (b - a) / length));
+            }
+            return found;
         }
 
         internal static void Round(VisualElement element, float radius)
@@ -1079,22 +1176,21 @@ namespace Loreman.Dialogues.Editor
                 painter.lineCap = LineCap.Round;
                 // thicker when zoomed out, but never so thick that lines a lane apart (or arrowheads at neighbouring ports) run into one
                 var width = Mathf.Clamp(1.6f / _owner._strokeZoom, 1.6f, 5);
+                var marks = ArrowMarks.At(_owner._markZoom, width);
 
                 foreach (var start in Starts)
                 {
                     painter.fillColor = theme.Dim;
                     painter.BeginPath();
-                    painter.Arc(start.From, 5, 0, 360);
+                    painter.Arc(start.From, Mathf.Max(5, marks.Dot), 0, 360);
                     painter.Fill();
-                    painter.strokeColor = theme.Dim;
-                    painter.lineWidth = width;
-                    painter.BeginPath();
-                    painter.MoveTo(start.From);
-                    painter.LineTo(start.To);
-                    painter.Stroke();
-                    Head(painter, start.To, Vector2.right, theme.Dim, 8);
+                    Stroke(painter, new[] { start.From, start.To - Vector2.right * marks.Head * 0.5f }, theme.Dim, width);
+                    Head(painter, start.To, Vector2.right, theme.Dim, marks);
                 }
 
+                // the chevrons of a lit arrow move towards its head
+                var flowing = Front && _owner.Flowing;
+                var phase = flowing ? (float)(_owner.Clock() * FlowSpeed / _owner._markZoom % marks.Spacing) : -1;
                 for (var i = _from; i < _to && i < model.Links.Count; i++)
                 {
                     var link = model.Links[i];
@@ -1103,35 +1199,76 @@ namespace Loreman.Dialogues.Editor
                     var unfolded = _owner.Unfolded(link);
                     var relevant = link.Current || link.Flash > 0 || link.Selected || unfolded;
                     var colour = ColourOf(edge, theme);
+                    var lit = _owner._lit.Contains(link);
                     // the arrows of the picked state stay seen beside the one looked at, inherited ones fainter than its own
                     var pointed = _owner._hover != null || (_owner._hoverNode != null && !_owner._hoverNode.Selected);
                     if (_owner._lit.Count > 0 || model.ShowsRoles)
-                        colour.a = _owner._lit.Contains(link) || unfolded ? 1f
+                        colour.a = lit || unfolded ? 1f
                             : pointed || edge.Role == BrainGraphRole.None ? Faintest
                             : edge.Role == BrainGraphRole.In || edge.Role == BrainGraphRole.Out ? 0.55f : 0.45f;
                     else colour.a = relevant ? 1f : _owner._dimming ? Unfocused : 0.72f;
                     var thick = Front ? width * 1.3f : width;
-                    var head = Mathf.Clamp(width * 3, 10, 14);
-                    if (unfolded) Arrow(painter, edge, link.Path, colour, thick, head);
-                    Arrow(painter, edge, link.Line, colour, thick, head);
+                    var words = link.WordsRect;
+                    if (unfolded) Arrow(painter, edge, link.Path, colour, thick, marks, words, lit ? phase : -1, theme);
+                    Arrow(painter, edge, link.Line, colour, thick, marks, link.Chip ? Rect.zero : words, lit && !link.Chip ? phase : -1, theme);
                 }
             }
 
-            private static void Arrow(Painter2D painter, BrainGraphEdge edge, Vector2[] line, Color colour, float width, float head)
+            private static void Arrow(Painter2D painter, BrainGraphEdge edge, Vector2[] line, Color colour, float width, ArrowMarks marks, Rect words, float phase, BrainGraphTheme theme)
             {
-                if (edge.Selected)
-                {
-                    var halo = BrainGraphTheme.Current.Ink;
-                    halo.a = 0.65f;
-                    Stroke(painter, line, halo, width + 5);
-                }
-                if (edge.Flash > 0) Stroke(painter, line, new Color(0.45f, 1f, 0.55f, 0.55f * edge.Flash), width + 9 * edge.Flash);
-                Stroke(painter, line, colour, width);
+                if (line == null || line.Length < 2) return;
                 var tip = line[line.Length - 1];
                 // the direction of the last piece that has one
                 var direction = Vector2.zero;
                 for (var i = line.Length - 2; i >= 0 && direction.sqrMagnitude < 0.01f; i--) direction = tip - line[i];
-                Head(painter, tip, direction.normalized, colour, head);
+                direction.Normalize();
+                // the line stops under the head, so that nothing of it sticks out past the point (the line of the model is lent for that, and given back)
+                var last = line.Length - 1;
+                if ((line[last] - line[last - 1]).magnitude > marks.Head * 0.5f) line[last] = tip - direction * marks.Head * 0.5f;
+                try
+                {
+                    if (edge.Selected)
+                    {
+                        var halo = theme.Ink;
+                        halo.a = 0.65f;
+                        Stroke(painter, line, halo, width + 5);
+                    }
+                    if (edge.Flash > 0) Stroke(painter, line, new Color(0.45f, 1f, 0.55f, 0.55f * edge.Flash), width + 9 * edge.Flash);
+                    Stroke(painter, line, colour, width);
+                }
+                finally
+                {
+                    line[last] = tip;
+                }
+                // where it leaves: a dot, just outside the block (not under it); where it arrives: a head
+                var leaves = line[1] - line[0];
+                painter.fillColor = colour;
+                painter.BeginPath();
+                painter.Arc(line[0] + (leaves.sqrMagnitude > 0.01f ? leaves.normalized * Mathf.Min(marks.Dot * 0.75f, leaves.magnitude * 0.5f) : Vector2.zero), marks.Dot, 0, 360);
+                painter.Fill();
+                Chevrons(painter, line, colour, width, marks, words, phase);
+                Head(painter, tip, direction, colour, marks);
+            }
+
+            private static readonly List<(Vector2 At, Vector2 Direction)> Found = new List<(Vector2, Vector2)>();
+
+            private static void Chevrons(Painter2D painter, Vector2[] line, Color colour, float width, ArrowMarks marks, Rect words, float phase)
+            {
+                var c = marks.Chevron;
+                painter.strokeColor = colour;
+                painter.lineWidth = width * 1.4f;
+                painter.lineJoin = LineJoin.Miter;
+                foreach (var (at, direction) in ChevronsOf(line, marks, words, phase, Found))
+                {
+                    var side = new Vector2(-direction.y, direction.x) * c;
+                    var apex = at + direction * c * 0.55f;
+                    var back = at - direction * c * 0.45f;
+                    painter.BeginPath();
+                    painter.MoveTo(back + side);
+                    painter.LineTo(apex);
+                    painter.LineTo(back - side);
+                    painter.Stroke();
+                }
             }
 
             private static void Stroke(Painter2D painter, Vector2[] line, Color colour, float width)
@@ -1145,14 +1282,16 @@ namespace Loreman.Dialogues.Editor
                 painter.Stroke();
             }
 
-            private static void Head(Painter2D painter, Vector2 tip, Vector2 direction, Color colour, float length)
+            // a filled head, a little hollow at the back so it reads as an arrow and not as a block
+            private static void Head(Painter2D painter, Vector2 tip, Vector2 direction, Color colour, ArrowMarks marks)
             {
-                var side = new Vector2(-direction.y, direction.x) * (length * 0.5f);
-                var back = tip - direction * length;
+                var side = new Vector2(-direction.y, direction.x) * marks.HalfWidth;
+                var back = tip - direction * marks.Head;
                 painter.fillColor = colour;
                 painter.BeginPath();
                 painter.MoveTo(tip);
                 painter.LineTo(back + side);
+                painter.LineTo(tip - direction * (marks.Head * 0.78f));
                 painter.LineTo(back - side);
                 painter.ClosePath();
                 painter.Fill();

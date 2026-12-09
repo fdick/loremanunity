@@ -118,11 +118,12 @@ namespace Loreman.Dialogues.Editor
                 var state = Program.State(t.From);
                 switch (t.On)
                 {
-                    case NpcFinishOn.Success: text = "success"; break;
-                    case NpcFinishOn.Failure: text = "failure"; break;
-                    case NpcFinishOn.Outcome: text = state.Action != null && t.OnIndex >= 0 && t.OnIndex < state.Action.Outcomes.Count ? state.Action.Outcomes[t.OnIndex] : "outcome"; break;
-                    case NpcFinishOn.Exit: text = t.OnIndex >= 0 && t.OnIndex < state.Exits.Count ? state.Exits[t.OnIndex] : "exit"; break;
-                    default: text = "done"; break;
+                    // as Loreman says it: the state has ended, and how
+                    case NpcFinishOn.Success: text = "end: success"; break;
+                    case NpcFinishOn.Failure: text = "end: failure"; break;
+                    case NpcFinishOn.Outcome: text = "end: " + (state.Action != null && t.OnIndex >= 0 && t.OnIndex < state.Action.Outcomes.Count ? state.Action.Outcomes[t.OnIndex] : "outcome"); break;
+                    case NpcFinishOn.Exit: text = "end: " + (t.OnIndex >= 0 && t.OnIndex < state.Exits.Count ? state.Exits[t.OnIndex] : "exit"); break;
+                    default: text = "end"; break;
                 }
                 if (t.Condition.Count > 0) text += ", if";
             }

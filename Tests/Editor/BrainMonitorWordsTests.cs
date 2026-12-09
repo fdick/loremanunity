@@ -186,7 +186,7 @@ namespace Loreman.Dialogues.Tests
             rig.Tick();
             var back = Next(npc, "→ Patrol › Walk");
             Assert.AreEqual(BrainTone.Waiting, back.Tone);
-            Assert.AreEqual("after success", back.Fact);
+            Assert.AreEqual("end: success", back.Fact);
             StringAssert.StartsWith("Waits for Patrol › Rest to finish; it is still running.", back.Detail);
 
             rig.Succeed("Rest");
@@ -199,6 +199,50 @@ namespace Loreman.Dialogues.Tests
         }
 
         [Test]
+        public void A_finish_arrow_says_end_as_Loreman_does()
+        {
+            Assert.AreEqual("end: success", BrainWhy.End("Success"));
+            Assert.AreEqual("end: failure", BrainWhy.End("Failure"));
+            Assert.AreEqual("end", BrainWhy.End("any result"));
+            Assert.AreEqual("end: Found", BrainWhy.End("exit Found"));
+            Assert.AreEqual("end: Hit", BrainWhy.End("outcome Hit"));
+        }
+
+        private static BrainStateHead Head(NpcInstance npc, string path) => BrainWhy.Head(NpcInspector.Snapshot(npc), State(npc, path), i => NpcInspector.Transition(npc, i));
+
+        [Test]
+        public void A_picked_state_has_a_short_head_and_one_line_of_why_only_when_the_NPC_is_not_there()
+        {
+            var rig = new NpcRig();
+            var npc = Observed(rig);
+
+            var walk = Head(npc, "Patrol/Walk");
+            Assert.AreEqual("Patrol › Walk", walk.Title);
+            StringAssert.StartsWith("Action · ", walk.Kind);
+            StringAssert.StartsWith("Now · ", walk.Status);
+            Assert.AreEqual(BrainTone.Ready, walk.Tone);
+            Assert.AreEqual(string.Empty, walk.Reason, "nothing about why while it is there");
+            Assert.AreEqual("Group", Head(npc, "Patrol").Kind);
+            StringAssert.StartsWith("Now · ", Head(npc, "Patrol").Status);
+
+            var rest = Head(npc, "Patrol/Rest");
+            Assert.AreEqual(string.Empty, rest.Status);
+            Assert.AreEqual("Walk → Rest: go == true (now false)", rest.Reason, "the way there and what stands in it");
+            StringAssert.Contains("Condition is false", rest.ReasonDetail, "the rest in the tooltip");
+
+            var sleep = Head(npc, "Sleep");
+            StringAssert.StartsWith("Patrol → Sleep: ", sleep.Reason);
+            Assert.IsFalse(sleep.Reason.Contains("\n"), "one line");
+            Assert.AreEqual("Needs Sleep first", Head(npc, "Bed").Reason);
+
+            rig.World.Send(npc, Shout);
+            rig.Tick();
+            Assert.AreEqual("Put aside", Head(npc, "Patrol/Walk").Status);
+            StringAssert.Contains("Resume", Head(npc, "Patrol/Walk").Reason);
+            StringAssert.StartsWith("Now · ", Head(npc, "Fight").Status);
+        }
+
+        [Test]
         public void An_arrow_of_a_state_the_NPC_is_not_in_is_not_checked_now()
         {
             var rig = new NpcRig();
@@ -206,7 +250,7 @@ namespace Loreman.Dialogues.Tests
             var info = NpcInspector.Transition(npc, Enumerable.Range(0, npc.Program.TransitionCount).Single(i => npc.Program.Transition(i).From == State(npc, "Sleep")));
             var row = BrainWhy.Explain(npc.Program, info, null, true);
             Assert.AreEqual(BrainTone.Idle, row.Tone);
-            Assert.AreEqual("after success", row.Fact);
+            Assert.AreEqual("end: success", row.Fact);
             StringAssert.StartsWith("Checked only while the NPC is in Sleep.", row.Detail);
         }
 

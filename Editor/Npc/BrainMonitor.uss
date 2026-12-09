@@ -376,6 +376,51 @@
 
 /* ── in and out of the picked state ── */
 
+/* the head of a picked state: its name, whether the NPC is there, small buttons; what it is under it, and why the NPC is not there in one line */
+.bm-state-head {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 4px 1px 0;
+}
+
+.bm-state-head .bm-why-title {
+    margin: 0 6px 0 6px;
+    flex-shrink: 1;
+}
+
+.bm-state-head .bm-badge {
+    margin: 0 4px 0 0;
+}
+
+.bm-mini {
+    font-size: 11px;
+    margin: 1px 1px;
+    padding: 0 6px;
+    height: 18px;
+}
+
+.bm-state-sub {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 4px 2px 0;
+}
+
+.bm-state-kind {
+    margin: 0 6px 0 6px;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.bm-state-reason {
+    margin: 1px 6px 3px 6px;
+    padding: 2px 6px;
+    border-left-width: 3px;
+    border-color: rgba(128, 128, 128, 0.6);
+    background-color: rgba(128, 128, 128, 0.10);
+    align-items: center;
+}
+
 .bm-state-links {
     border-bottom-width: 1px;
     border-color: var(--unity-colors-default-border);

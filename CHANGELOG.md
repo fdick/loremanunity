@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+- **NPC Monitor: which way an arrow goes is seen at a glance.** A dot where it leaves, a bigger filled head where it arrives, which keeps its size on screen when you zoom out. Small **›** along a long line point the way, also on the two lanes of a way there and back. Arrows enter a block straight across its side with room for the head, and their words never cover it. The arrows of what you point at, and for a few seconds of what you pick, have their › moving towards the head. The teal *In* and violet *Out* of a picked state are kept, in both skins.
+- **Info is about the picked state only.** A short head (name, what it is and its action, *Now · 1.0 s* while the NPC is there) with small *Go there*, *Breakpoint* and *×* buttons. Then its own **In** and **Out**. When the NPC is not there, **one line** gives the main reason, with the details in its tooltip. Gone from this view: the *In … now* list that repeated *Out*, the *From …* lists of other states, and the repeated path and kind lines. What the state inherits from the states around it (*Any time*, the arrows of its groups) is one folded line, **Also: N inherited**. Nothing picked (*Next*) is as before.
+- **Finish arrows say *end*, as in Loreman** (which calls the handle *End* now, not *After*): *→ Patrol · end: success*, *end: Found*, *end → Resume*, on the arrows, the chips, the rows and the legend.
+- The legend says what the dot, the head and the › mean.
+
 ## 0.25.0
 
 - **The NPC words are those of Loreman now**, in the NPC Monitor, the inspector, the scene check, the settings, the messages and the READMEs:
